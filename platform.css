@@ -1,0 +1,17 @@
+.sidebar {padding:8px 0;background:#fff}
+.sidebar-title {margin:0 16px 6px;padding:0 0 0 2px;border-bottom:1px solid #dcdfe3}
+.module-link {display:flex;align-items:center;gap:10px;padding:13px 18px;color:#58616d;text-decoration:none;border-left:4px solid transparent;font-size:15px}
+.module-link[aria-current],.module-link:hover {background:#e8fcf9;color:#006e77;border-left-color:#11c6bf}
+.content-area {background:#f4f5f6}
+.chat-panel,.top-header,.card {border-radius:4px;box-shadow:none}
+.top-header,.chat-header {background:white;color:#263745;border-bottom:1px solid #dee3e8}
+.chat-header .ai-info h3,.chat-header .ai-info p {color:#354855}
+.top-header .logo .icon,.chat-header .ai-avatar,.message.ai .avatar,.send-btn,.compare-btn,.view-detail-btn {background:#073e62;color:white;border-radius:4px;box-shadow:none}
+.message.user .avatar {background:#e4f5f3;color:#006e77}
+.compare-table th {background:#f0f2f4;color:#455363}
+.compare-table tr:nth-child(even) td {background:#f9fafb}
+.candidate-metrics {display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+#stage>.card p {margin-top:10px}
+.ai-cards .ai-card {height:auto}
+.ai-card-conclusion {margin-top:auto}
+@media(max-width:760px){.sidebar{width:144px}.candidate-metrics{grid-template-columns:1fr 1fr}.module-link{padding-left:8px}}
