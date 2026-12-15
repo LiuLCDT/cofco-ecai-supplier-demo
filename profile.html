@@ -480,6 +480,7 @@
   }
 
   /* ===== 框架内嵌模式：隐藏本页顶栏，只用框架导航栏 ===== */
+  body.detail-only .search-card, body.detail-only .breadcrumbs { display:none; }
   body.embed-only > header.header { display: none; }
   body.embed-only > .main-container { display: contents; }
 
@@ -606,7 +607,12 @@
 <link rel="stylesheet" href="platform.css">
 <script src="candidates.js"></script></head>
 <body>
-<script>if(self!==top)document.body.className='embed-only';</script>
+<script>
+if(self!==top){
+  document.body.classList.add('embed-only');
+  if(new URLSearchParams(location.search).get('embed')==='detail') document.body.classList.add('detail-only');
+}
+</script>
 
   <!-- ===== 顶部导航 ===== -->
   <header class="header">
@@ -2325,4 +2331,4 @@ document.addEventListener('DOMContentLoaded', () => startProfile());
 
 </script>
 
-<script src="profile-demo.js"></script></body></html>
+<script src="profile-demo.js?v=detail"></script></body></html>

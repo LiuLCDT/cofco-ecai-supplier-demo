@@ -115,7 +115,11 @@ function evidenceTable(records, sheet){
   const keys=Object.keys(records[0]).filter(k=>!['供应商编码','供应商名称'].includes(k));
   return '<div class="record-scroll"><table class="compare-table"><thead><tr>'+keys.map(k=>'<th>'+esc(sheet==='履约评价' && k==='采购单位'?'评价单位（集团企业）':k)+'</th>').join('')+'</tr></thead><tbody>'+records.map(r=>'<tr>'+keys.map(k=>'<td>'+esc(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
-const sampleProfileLink='<a class="sample-profile" href="profile.html?sample=1#s=江苏金穗粮油有限公司" target="_blank" rel="noopener">查看示例画像 ↗</a>';
+const profileDialog=$('profileDialog');
+$('closeProfile').onclick=()=>profileDialog.close();
+messages.addEventListener('click',event=>{
+  if(event.target.closest('.comparison .view-detail-btn')) profileDialog.showModal();
+});
 function compare(hits,container){
   const fields=[
     ['供应商',h=>h.name],['入库状态 / 等级',h=>h.overview['入库状态']+' / '+h.overview['入库等级']],['入库集团企业',h=>[...new Set(h.entry['入库记录'].map(r=>r['集团企业']))].join('、')||'暂无记录'],['综合评级',h=>h.overview['综合评级']],['综合评分',h=>h.score],
@@ -124,7 +128,9 @@ function compare(hits,container){
     ['累计中标',h=>h.bids.length+'项 · '+Number(h.bids.reduce((t,b)=>t+Number(b['中标金额(万元)']),0).toFixed(1))+'万元'],
     ['跟踪中的风险',h=>h.risk.map(r=>r['风险描述']).join('；')||'无未结记录']
   ];
-  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>供应商画像</th>'+hits.map(()=>'<td>'+sampleProfileLink+'</td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
+  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(()=>'<td><button type="button" class="view-detail-btn">查看详细画像</button></td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
+  const frame=$('profileFrame');
+  if(!frame.hasAttribute('src')) frame.src='profile.html?sample=1&embed=detail#s=江苏金穗粮油有限公司';
   container.scrollIntoView({block:'nearest'});
 }
 function modelCandidates(){
@@ -185,7 +191,7 @@ async function submit(text) {
     }finally{if(pendingRequest===controller)pendingRequest=null;}
   }else hits=recommend(text);
   if(!hits.length){result.textContent=source+' · 当前数据源未找到符合条件的供应商。';return;}
-  result.innerHTML='<div class="rec-title">'+esc(source)+' · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.reason||h.cap['已完成项目'])+'</div>'+(h.evidence?'<div>依据：'+esc(h.evidence)+'</div>':'')+'<small>'+esc(h.cap['交付条件与能力边界'])+' · 综合评级 '+esc(h.overview['综合评级'])+'</small></div></label>'+sampleProfileLink).join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
+  result.innerHTML='<div class="rec-title">'+esc(source)+' · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.reason||h.cap['已完成项目'])+'</div>'+(h.evidence?'<div>依据：'+esc(h.evidence)+'</div>':'')+'<small>'+esc(h.cap['交付条件与能力边界'])+' · 综合评级 '+esc(h.overview['综合评级'])+'</small></div></label>').join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
   const selected=()=>Array.from(result.querySelectorAll('input:checked'),el=>hits[Number(el.value)]);
   const btn=result.querySelector('button'), body=result.querySelector('section');
   result.addEventListener('change',()=>{btn.disabled=selected().length<2;body.replaceChildren()});

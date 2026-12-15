@@ -1,4 +1,8 @@
 async function startProfile() {
+  if(document.body.classList.contains('detail-only')){
+    selectSupplier('江苏金穗粮油有限公司');
+    return;
+  }
   const name = '华东重工装备制造有限公司';
   const ai = SUPPLIER_DB[name].ai;
   try {
