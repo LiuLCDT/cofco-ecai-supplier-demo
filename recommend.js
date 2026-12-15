@@ -123,12 +123,23 @@ messages.addEventListener('click',event=>{
   $('profileDialogTitle').textContent=button.dataset.name+' · 详细画像';
   profileDialog.showModal();
 });
+function performance(entry){
+  const records=entry['履约评价'];
+  const dimensions=['质量','交付','服务'];
+  return dimensions.map(label=>{
+    const scores=records.map(row=>row[label+'评分']).filter(value=>value!=null && value.trim()!=='' && Number.isFinite(Number(value)));
+    if(!scores.length)return label+'暂无评分';
+    const mean=scores.reduce((sum,value)=>sum+Number(value),0)/scores.length;
+    return label+' '+mean.toFixed(1);
+  }).join(' · ');
+}
 function compare(hits,container){
   const fields=[
     ['供应商',h=>h.name],['入库状态 / 等级',h=>h.overview['入库状态']+' / '+h.overview['入库等级']],['入库集团企业',h=>[...new Set(h.entry['入库记录'].map(r=>r['集团企业']))].join('、')||'暂无记录'],['综合评级',h=>h.overview['综合评级']],['综合评分',h=>h.score],
     ['产品或服务',h=>h.cap['可提供产品或服务']],['服务区域或线路',h=>h.cap['服务区域或线路']],
     ['同类项目示例',h=>h.cap['已完成项目']],['交付条件',h=>h.cap['交付条件与能力边界']],
     ['累计中标',h=>h.bids.length+'项 · '+Number(h.bids.reduce((t,b)=>t+Number(b['中标金额(万元)']),0).toFixed(1))+'万元'],
+    ['履约评价均分',h=>performance(h.entry)],
     ['跟踪中的风险',h=>h.risk.map(r=>r['风险描述']).join('；')||'无未结记录']
   ];
   container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(h=>'<td><button type="button" class="view-detail-btn" data-name="'+esc(h.name)+'">查看详细画像</button></td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
@@ -145,6 +156,7 @@ function modelCandidates(){
         '入库状态：'+overview['入库状态']+'；入库等级：'+overview['入库等级']+'；综合评级：'+overview['综合评级']+'；综合评分：'+overview['综合评分'],
         '入库集团企业：'+([...new Set(entry['入库记录'].map(r=>r['集团企业']))].join('、')||'暂无记录'),
         ...bids.slice(0,2).map(b=>b['项目名称']+' · 历史合同 '+b['中标金额(万元)']+' 万元'),
+        '历史履约评价均分：'+performance(entry),
         ...entry['履约评价'].slice(-1).map(e=>'履约评价：'+e['评价意见']),
         ...risk.map(r=>'风险：'+r['风险描述'])].filter(Boolean);
       options.push({packet:{id:'c'+options.length,supplier,facts},hit:{entry,overview,bids,risk,cap,name:overview['供应商名称'],score:overview['综合评分']}});
@@ -192,7 +204,7 @@ async function submit(text) {
     }finally{if(pendingRequest===controller)pendingRequest=null;}
   }else hits=recommend(text);
   if(!hits.length){result.textContent=source+' · 当前数据源未找到符合条件的供应商。';return;}
-  result.innerHTML='<div class="rec-title">'+esc(source)+' · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.reason||h.cap['已完成项目'])+'</div>'+(h.evidence?'<div>依据：'+esc(h.evidence)+'</div>':'')+'<small>'+esc(h.cap['交付条件与能力边界'])+' · 综合评级 '+esc(h.overview['综合评级'])+'</small></div></label>').join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
+  result.innerHTML='<div class="rec-title">'+esc(source)+' · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.reason||h.cap['已完成项目'])+'</div>'+(h.evidence?'<div>依据：'+esc(h.evidence)+'</div>':'')+'<small>'+'入库等级 '+esc(h.overview['入库等级'])+' · 综合评级 '+esc(h.overview['综合评级'])+' · 综合评分 '+esc(h.score)+' · 中标 '+h.bids.length+' 项 · 跟踪中风险 '+h.risk.length+' 项'+'</small></div></label>').join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
   const selected=()=>Array.from(result.querySelectorAll('input:checked'),el=>hits[Number(el.value)]);
   const btn=result.querySelector('button'), body=result.querySelector('section');
   result.addEventListener('change',()=>{btn.disabled=selected().length<2;body.replaceChildren()});
