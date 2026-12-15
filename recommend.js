@@ -135,14 +135,19 @@ function performance(entry){
 }
 function compare(hits,container){
   const fields=[
-    ['供应商',h=>h.name],['入库状态 / 等级',h=>h.overview['入库状态']+' / '+h.overview['入库等级']],['入库集团企业',h=>[...new Set(h.entry['入库记录'].map(r=>r['集团企业']))].join('、')||'暂无记录'],['综合评级',h=>h.overview['综合评级']],['综合评分',h=>h.score],
+    ['入库状态 / 等级',h=>h.overview['入库状态']+' / '+h.overview['入库等级']],['入库集团企业',h=>[...new Set(h.entry['入库记录'].map(r=>r['集团企业']))].join('、')||'暂无记录'],['综合评级',h=>h.overview['综合评级']],['综合评分',h=>h.score],
     ['产品或服务',h=>h.cap['可提供产品或服务']],['服务区域或线路',h=>h.cap['服务区域或线路']],
     ['同类项目示例',h=>h.cap['已完成项目']],['交付条件',h=>h.cap['交付条件与能力边界']],
     ['累计中标',h=>h.bids.length+'项 · '+Number(h.bids.reduce((t,b)=>t+Number(b['中标金额(万元)']),0).toFixed(1))+'万元'],
     ['履约评价均分',h=>performance(h.entry)],
     ['跟踪中的风险',h=>h.risk.map(r=>r['风险描述']).join('；')||'无未结记录']
   ];
-  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(h=>'<td><button type="button" class="view-detail-btn" data-name="'+esc(h.name)+'">查看详细画像</button></td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
+  const names='<tr><th>供应商</th>'+hits.map(h=>'<th scope="col">'+esc(h.name)+'</th>').join('')+'</tr>';
+  const matchRow=hits.every(h=>Number.isInteger(h.matchScore)) ?
+    '<tr><th scope="row">匹配度</th>'+hits.map(({matchScore})=>
+      `<td><div class="match-bar-sm"><div class="bar-bg" aria-hidden="true"><div class="bar-fill" style="width:${matchScore}%"></div></div><span class="bar-value">${matchScore}%</span></div></td>`
+    ).join('')+'</tr>' : '';
+  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+names+matchRow+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(h=>'<td><button type="button" class="view-detail-btn" data-name="'+esc(h.name)+'">查看详细画像</button></td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
   container.scrollIntoView({block:'nearest'});
 }
 function modelCandidates(){
