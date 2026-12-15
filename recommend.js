@@ -135,6 +135,12 @@ function modelCandidates(){
 }
 async function submit(text) {
   if(loading||!supplierIndex||!text.trim())return;
+  if(onPages && mode.value==='ai' && !tabKey){
+    pendingPrompt=text;
+    $('userInput').value=text;
+    enterKey();
+    return;
+  }
   resetChat();
   let hits;
   messages.insertAdjacentHTML('beforeend','<div class="message user"><div class="bubble">'+esc(text)+'</div></div>');
@@ -181,7 +187,8 @@ loadSource();
 const onPages=location.hostname.endsWith('.github.io');
 let tabKey='';
 const mode=$('matchMode'), dialog=$('keyDialog');
-if(onPages)mode.value='rules';
+mode.value='ai';
+let pendingPrompt='';
 const storageName='cofco-ecai-supplier-demo.key.v1';
 let encryptedKey=null;
 try { encryptedKey=localStorage.getItem(storageName); } catch {}
@@ -226,7 +233,9 @@ $('forgetKey').onclick=()=>{
 };
 dialog.onclose=()=>{
   dialog.querySelector('form').reset();
-  mode.value=tabKey?'ai':'rules';
+  const prompt=pendingPrompt;
+  pendingPrompt='';
+  if(tabKey && prompt)submit(prompt);
   $('editKey').hidden=!tabKey;
 };
 dialog.querySelector('form').onsubmit=async event=>{
