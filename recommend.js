@@ -10,7 +10,8 @@ const messages = $('chatMessages');
 const welcome = messages.innerHTML;
 let supplierIndex, activeSource, loading = false, loadSequence = 0;
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function resetChat() { messages.innerHTML=welcome; $('userInput').value=''; }
+let pendingRequest;
+function resetChat() { pendingRequest?.abort(); messages.innerHTML=welcome; $('userInput').value=''; }
 async function parseBook(buffer) {
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(buffer);
@@ -46,6 +47,7 @@ async function parseBook(buffer) {
   return index;
 }
 async function loadSource(file) {
+  pendingRequest?.abort();
   const sequence=++loadSequence;
   loading=true; $('sendBtn').disabled=true;
   try {
@@ -115,14 +117,47 @@ function compare(hits,container){
   container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'</table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看详细画像</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
   container.scrollIntoView({block:'nearest'});
 }
-function submit(text) {
+function modelCandidates(){
+  const options=[];
+  for(const [supplier,entry] of supplierIndex){
+    const overview=entry['供应商总览'][0], bids=entry['中标记录'];
+    const risk=entry['风险信息'].filter(r=>!['已关闭','已整改'].includes(r['处理状态']));
+    for(const cap of entry['供应能力']){
+      const facts=[cap['二级类目']+' '+cap['三级类目']+' · '+cap['可提供产品或服务'],
+        cap['服务区域或线路'],cap['已完成项目'],cap['交付条件与能力边界'],
+        ...bids.slice(0,2).map(b=>b['项目名称']+' · 历史合同 '+b['中标金额(万元)']+' 万元'),
+        ...entry['履约评价'].slice(-1).map(e=>'履约评价：'+e['评价意见']),
+        ...risk.map(r=>'风险：'+r['风险描述'])].filter(Boolean);
+      options.push({packet:{id:'c'+options.length,supplier,facts},hit:{entry,overview,bids,risk,cap,name:overview['供应商名称'],score:overview['综合评分']}});
+    }
+  }
+  return options;
+}
+async function submit(text) {
   if(loading||!supplierIndex||!text.trim())return;
   resetChat();
-  const hits=recommend(text);
+  let hits;
   messages.insertAdjacentHTML('beforeend','<div class="message user"><div class="bubble">'+esc(text)+'</div></div>');
   const result=document.createElement('div'); result.className='rec-block'; messages.append(result);
-  if(!hits.length){result.textContent='当前数据源未找到符合条件的供应商。';return;}
-  result.innerHTML='<div class="rec-title">推荐供应商 · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.cap['已完成项目'])+'</div><small>'+esc(h.cap['交付条件与能力边界'])+' · 综合评级 '+esc(h.overview['综合评级'])+'</small></div></label>').join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
+  let source='规则匹配';
+  if($('matchMode').value==='ai'){
+    const controller=new AbortController(); pendingRequest=controller;
+    result.textContent='DeepSeek 正在评估候选供应商…';
+    try {
+      const options=modelCandidates();
+      const response=await fetch('/api/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:text,candidates:options.map(o=>o.packet)}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
+      if(!response.headers.get('content-type')?.includes('application/json'))throw Error('此站点尚未部署 AI 接口');
+      const data=await response.json();if(!response.ok)throw Error(data.error||'AI 服务暂不可用');
+      hits=data.results.map(r=>{const o=options.find(o=>o.packet.id===r.id);return {...o.hit,reason:r.reason,evidence:o.packet.facts[r.evidence]};});
+      source='DeepSeek 推荐';
+    }catch(error){
+      if(controller.signal.aborted)return;
+      source=(error.name==='TimeoutError'?'模型响应超时':error.message)+' · 已使用规则匹配';
+      hits=recommend(text);
+    }finally{if(pendingRequest===controller)pendingRequest=null;}
+  }else hits=recommend(text);
+  if(!hits.length){result.textContent=source+' · 当前数据源未找到符合条件的供应商。';return;}
+  result.innerHTML='<div class="rec-title">'+esc(source)+' · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.reason||h.cap['已完成项目'])+'</div>'+(h.evidence?'<div>依据：'+esc(h.evidence)+'</div>':'')+'<small>'+esc(h.cap['交付条件与能力边界'])+' · 综合评级 '+esc(h.overview['综合评级'])+'</small></div></label>').join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
   const selected=()=>Array.from(result.querySelectorAll('input:checked'),el=>hits[Number(el.value)]);
   const btn=result.querySelector('button'), body=result.querySelector('section');
   result.addEventListener('change',()=>{btn.disabled=selected().length<2;body.replaceChildren()});
@@ -134,3 +169,6 @@ $('sendBtn').onclick=()=>submit($('userInput').value);
 $('userInput').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit(e.target.value)}};
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>submit(b.dataset.prompt));
 loadSource();
+
+if(location.hostname.endsWith('.github.io')){ $('matchMode').value='rules'; $('matchMode').options[0].disabled=true; }
+$('matchMode').onchange=resetChat;

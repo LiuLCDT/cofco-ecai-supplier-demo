@@ -4,4 +4,15 @@
 
 推荐页默认加载 data/供应商推荐库.xlsx，覆盖包装材料、公路运输、机械设备安装三个场景，共36家虚构供应商。点击“下载样例”可获取八表模板。“上传 Excel”仅替换当前页面内存中的数据，刷新恢复默认文件；导入失败时保留当前数据。
 
-选择快捷需求，勾选至少两家查看横向对比和八表明细。当前采用规则筛选，实时模型评估待接入。左侧“供应商画像”可查看华东重工 iAgent 样例。
+选择快捷需求，勾选至少两家查看横向对比和八表明细。GitHub Pages 使用规则匹配。带后端的版本可选 DeepSeek 推荐，将需求和当前工作簿的候选摘要交给模型，并展示其推荐理由与引用的原始依据。左侧“供应商画像”可查看华东重工 iAgent 样例。
+
+## 实时推荐
+
+本地在 zsh 中运行以下命令，粘贴密钥后按回车，访问 http://127.0.0.1:8766/ 。
+
+```zsh
+read -rs 'DEEPSEEK_API_KEY?DeepSeek API Key: '; echo
+DEEPSEEK_API_KEY="$DEEPSEEK_API_KEY" node server.mjs
+```
+
+公网可在 Vercel 导入本仓库（Other、根目录、无需构建），在 Environment Variables 添加 DEEPSEEK_API_KEY，部署后从该项目地址进入 Demo。默认使用 deepseek-flash，可通过 DEEPSEEK_MODEL 指定其他兼容模型。
