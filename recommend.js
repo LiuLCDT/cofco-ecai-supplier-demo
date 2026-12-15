@@ -198,10 +198,10 @@ function setupKeyForm(){
   $('demoKey').required=!locked;
   $('passRow').hidden=!locked&&!remember;
   $('demoPass').required=locked||remember;
-  $('demoPass').minLength=locked?1:10;
+  $('demoPass').minLength=locked?1:6;
   $('forgetKey').hidden=!locked;
   $('keyLabel').textContent=locked?'解锁 DeepSeek 推荐':'DeepSeek 演示专用 Key';
-  $('keyHelp').textContent=locked?'输入演示密码，解锁这台设备上保存的 Key。':remember?'设置至少 10 位的演示密码。下次使用同一浏览器时输入密码即可。':'Key 仅在当前标签页使用。推荐时将需求和候选摘要发送给 DeepSeek。';
+  $('keyHelp').textContent=locked?'输入演示密码，解锁这台设备上保存的 Key。':remember?'设置至少 6 位的演示密码。下次使用同一浏览器时输入密码即可。':'Key 仅在当前标签页使用。推荐时将需求和候选摘要发送给 DeepSeek。';
   $('applyKey').textContent=locked?'解锁':'启用推荐';
 }
 function enterKey(){
