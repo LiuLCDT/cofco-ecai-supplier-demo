@@ -954,7 +954,7 @@
             <div class="icon">荐</div>
             <span>AI供应商智能推荐 · 采购决策</span>
         </div>
-        <div class="nav-actions"><select class="nav-btn" id="matchMode" aria-label="推荐方式"><option value="ai">DeepSeek 推荐</option><option value="rules">规则匹配</option></select>
+        <div class="nav-actions"><select class="nav-btn" id="matchMode" aria-label="推荐方式"><option value="ai">DeepSeek 推荐</option><option value="rules">规则匹配</option></select><button id="editKey" type="button" class="nav-btn" hidden>更换 Key</button>
             <a href="data/供应商推荐库.xlsx" download class="nav-btn">下载样例</a><label class="nav-btn" style="cursor:pointer">上传 Excel<input hidden type="file" id="upload" accept=".xlsx"></label><a href="#" class="nav-btn" onclick="resetChat(); return false;">重新开始</a>
             
             
@@ -962,7 +962,13 @@
     </header>
 
     <!-- 主体（聊天面板自撑满剩余高度） -->
-    <div class="main-wrapper">
+    <dialog id="keyDialog" aria-labelledby="keyLabel"><form method="dialog" autocomplete="off">
+  <label id="keyLabel" for="demoKey">DeepSeek 演示专用 Key</label>
+  <input id="demoKey" type="password" autocomplete="off" spellcheck="false" required>
+  <p>Key 仅用于当前标签页，刷新后清空。推荐时将采购需求和候选摘要发送给 DeepSeek。</p>
+  <div><button value="cancel" formnovalidate>取消</button> <button value="apply">启用推荐</button></div>
+</form></dialog>
+<div class="main-wrapper">
         <div class="chat-panel">
             <div class="chat-header">
                 <div class="ai-avatar">AI</div>

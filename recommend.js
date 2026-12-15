@@ -145,9 +145,17 @@ async function submit(text) {
     result.textContent='DeepSeek 正在评估候选供应商…';
     try {
       const options=modelCandidates();
-      const response=await fetch('/api/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:text,candidates:options.map(o=>o.packet)}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
-      if(!response.headers.get('content-type')?.includes('application/json'))throw Error('此站点尚未部署 AI 接口');
-      const data=await response.json();if(!response.ok)throw Error(data.error||'AI 服务暂不可用');
+      const payload={query:text,candidates:options.map(o=>o.packet)};
+      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
+      let data;
+      if(onPages){
+        const {evaluateCandidates}=await import('./deepseek.mjs');
+        data=await evaluateCandidates(payload,tabKey,signal);
+      }else{
+        const response=await fetch('/api/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});
+        if(!response.headers.get('content-type')?.includes('application/json'))throw Error('此站点尚未部署 AI 接口');
+        data=await response.json();if(!response.ok)throw Error(data.error||'AI 服务暂不可用');
+      }
       hits=data.results.map(r=>{const o=options.find(o=>o.packet.id===r.id);return {...o.hit,reason:r.reason,evidence:o.packet.facts[r.evidence]};});
       source='DeepSeek 推荐';
     }catch(error){
@@ -170,5 +178,25 @@ $('userInput').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>submit(b.dataset.prompt));
 loadSource();
 
-if(location.hostname.endsWith('.github.io')){ $('matchMode').value='rules'; $('matchMode').options[0].disabled=true; }
-$('matchMode').onchange=resetChat;
+const onPages=location.hostname.endsWith('.github.io');
+let tabKey='';
+const mode=$('matchMode'), dialog=$('keyDialog');
+if(onPages)mode.value='rules';
+function enterKey(){
+  dialog.returnValue='cancel';
+  $('demoKey').value='';
+  dialog.showModal();
+  $('demoKey').focus();
+}
+$('editKey').onclick=enterKey;
+mode.onchange=()=>{
+  resetChat();
+  if(onPages && mode.value==='ai' && !tabKey)enterKey();
+  $('editKey').hidden=!onPages || mode.value!=='ai' || !tabKey;
+};
+dialog.onclose=()=>{
+  if(dialog.returnValue==='apply')tabKey=$('demoKey').value.trim();
+  $('demoKey').value='';
+  mode.value=tabKey?'ai':'rules';
+  $('editKey').hidden=!tabKey;
+};

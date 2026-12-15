@@ -16,3 +16,11 @@
 .ai-card-conclusion {margin-top:auto}
 @media(max-width:760px){.sidebar{width:144px}.candidate-metrics{grid-template-columns:1fr 1fr}.module-link{padding-left:8px}}
 .record-scroll {overflow:auto;max-width:100%}.comparison {min-width:0}.comparison h3,.comparison details {margin:14px 0}.comparison summary {cursor:pointer;color:#063d65;padding:6px}.comparison details details {margin-left:12px}.rec-item input {flex:none}.quick-chip {font:inherit}.chat-panel .rec-block{max-width:100%;min-width:0}.chat-header #sourceStatus{color:#526777}
+
+#editKey[hidden]{display:none}
+#keyDialog{margin:auto;width:min(390px,90vw);padding:20px;border:1px solid #dae1e6;border-radius:6px;color:#244052}
+#keyDialog::backdrop{background:#18344255}
+#keyDialog form{display:grid;gap:12px}
+#demoKey,#keyDialog button{padding:8px;border:1px solid #cbd6dc;border-radius:4px}
+#keyDialog p{font-size:13px;line-height:1.6}
+#keyDialog form>div{text-align:right}
