@@ -906,7 +906,7 @@
         body.embed-only > .main-container > aside.sidebar { display: none; }
     </style>
 <link rel="stylesheet" href="platform.css">
-<script src="candidates.js"></script></head>
+<script defer src="vendor/exceljs.min.js"></script><script defer src="recommend.js"></script></head>
 <body>
     <script>if(self!==top)document.body.className='embed-only';</script>
 
@@ -955,7 +955,7 @@
             <span>AI供应商智能推荐 · 采购决策</span>
         </div>
         <div class="nav-actions">
-            <a href="#" class="nav-btn" onclick="resetChat(); return false;">重新开始</a>
+            <a href="data/供应商推荐库.xlsx" download class="nav-btn">下载样例</a><label class="nav-btn" style="cursor:pointer">上传 Excel<input hidden type="file" id="upload" accept=".xlsx"></label><a href="#" class="nav-btn" onclick="resetChat(); return false;">重新开始</a>
             
             
         </div>
@@ -968,7 +968,7 @@
                 <div class="ai-avatar">AI</div>
                 <div class="ai-info">
                     <h3>采购推荐助手</h3>
-                    <p><span class="online-dot"></span> 机电安装采购 · 演示数据</p>
+                    <p><span class="online-dot"></span> <span id="sourceStatus" role="status">正在加载默认库…</span></p>
                 </div>
             </div>
 
@@ -977,424 +977,29 @@
                     <div class="avatar">AI</div>
                     <div class="bubble">
                         您好！我是采购推荐助手，可以帮您从集团合格供应商库中智能匹配最合适的供应商。<br><br>
-                        请描述您的采购需求，例如：<strong>“想采购一项机电安装工程，预算约1000万”</strong>，我将为您分析并推荐。
+                        请描述您的采购需求，例如：<strong>“需要把一批小麦从河南运到山东”</strong>，我将为您分析并推荐。
                     </div>
                 </div>
             </div>
 
             <div class="chat-input-area">
                 <div class="quick-examples">
-                    <div class="quick-chip" onclick="sendQuick('想采购一项机电安装工程，预算约1000万')">💡 机电安装 · 1000万</div>
+                    <button class="quick-chip" data-prompt="想采购一批面粉包装袋，优先推荐给面粉厂供过货的供应商。">采购包装袋</button><button class="quick-chip" data-prompt="需要把一批小麦从河南运到山东，推荐几家能跑这条线路的运输公司。">粮食运输</button><button class="quick-chip" data-prompt="想找供应商安装一条粮食输送线，项目预算约1000万元。">设备安装</button>
                     
                     
                 </div>
                 <div class="input-row">
                     <div class="input-wrapper">
-                        <textarea id="userInput" rows="1" placeholder="请描述您的采购需求，如：想采购一项机电安装工程，预算约1000万..." 
-                            onkeydown="handleKeyDown(event)" oninput="autoResize(this)"></textarea>
+                        <textarea id="userInput" rows="1" placeholder="请描述您的采购需求，如：需要把一批小麦从河南运到山东…" 
+                            ></textarea>
                     </div>
-                    <button class="send-btn" id="sendBtn" onclick="sendMessage()">➤</button>
+                    <button class="send-btn" id="sendBtn" disabled>➤</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <script>
-        // ==================== 数据 ====================
-        
-
-        // ==================== 状态 ====================
-        const initialMessages = document.querySelector('#chatMessages').innerHTML;
-        const stateKey = 'ecai.recommendation.v1';
-        let lastRequest = '';
-        let compared = [];
-        function saveState() {
-            sessionStorage.setItem(stateKey, JSON.stringify({lastRequest, selected: [...selectedIds], compared}));
-        }
-        let isProcessing = false;
-        let selectedIds = new Set();
-
-        // ==================== 工具函数 ====================
-        function autoResize(textarea) {
-            textarea.style.height = 'auto';
-            textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
-        }
-
-        function handleKeyDown(e) {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage();
-            }
-        }
-
-        function scrollToBottom() {
-            const el = document.getElementById('chatMessages');
-            setTimeout(() => { el.scrollTop = el.scrollHeight; }, 50);
-        }
-
-        function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text;
-            return div.innerHTML;
-        }
-
-        // ==================== 消息渲染 ====================
-        function addUserMessage(text) {
-            const container = document.getElementById('chatMessages');
-            const msg = document.createElement('div');
-            msg.className = 'message user';
-            msg.innerHTML = `
-                <div class="avatar">我</div>
-                <div class="bubble">${escapeHtml(text)}</div>
-            `;
-            container.appendChild(msg);
-            scrollToBottom();
-        }
-
-        function addAIMessage(html) {
-            const container = document.getElementById('chatMessages');
-            const msg = document.createElement('div');
-            msg.className = 'message ai';
-            msg.innerHTML = `
-                <div class="avatar">AI</div>
-                <div class="bubble">${html}</div>
-            `;
-            container.appendChild(msg);
-            scrollToBottom();
-            return msg;
-        }
-
-        function showTyping() {
-            const container = document.getElementById('chatMessages');
-            const typing = document.createElement('div');
-            typing.className = 'message ai';
-            typing.id = 'typingIndicator';
-            typing.innerHTML = `
-                <div class="avatar">AI</div>
-                <div class="bubble">
-                    <div class="typing-indicator">
-                        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
-                    </div>
-                </div>
-            `;
-            container.appendChild(typing);
-            scrollToBottom();
-        }
-
-        function removeTyping() {
-            const el = document.getElementById('typingIndicator');
-            if (el) el.remove();
-        }
-
-        // ==================== 核心逻辑 ====================
-        function sendQuick(text) {
-            document.getElementById('userInput').value = text;
-            sendMessage();
-        }
-
-        function sendMessage() {
-            if (isProcessing) return;
-            const input = document.getElementById('userInput');
-            const text = input.value.trim();
-            if (!text) return;
-
-            resetChat();
-            lastRequest = text;
-            addUserMessage(text);
-            input.value = '';
-            input.style.height = 'auto';
-
-            isProcessing = true;
-            document.getElementById('sendBtn').disabled = true;
-            selectedIds.clear();
-
-            showTyping();
-
-            setTimeout(() => {
-                removeTyping();
-                const analyzingMsg = addAIMessage(`
-                    <div class="analyzing-state">
-                        <div class="loader"></div>
-                        <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:8px;">AI正在分析采购需求...</div>
-                        <div class="analyzing-steps">
-                            <div class="step"><div class="step-icon">✓</div>解析采购品类与预算</div>
-                            <div class="step"><div class="step-icon">✓</div>检索合格供应商库</div>
-                            <div class="step"><div class="step-icon">✓</div>多维能力匹配评分</div>
-                            <div class="step"><div class="step-icon">✓</div>生成推荐对比方案</div>
-                        </div>
-                    </div>
-                `);
-
-                setTimeout(() => {
-                    analyzingMsg.remove();
-                    showRecommendation(text);
-                    saveState();
-                    isProcessing = false;
-                    document.getElementById('sendBtn').disabled = false;
-                }, 3000);
-            }, 1000);
-        }
-
-        // 展示推荐结果（内联在对话中）
-        function showRecommendation(originalText) {
-            const requirement = parseRequirement(originalText);
-            const all = supplierDB;
-
-            let html = '';
-
-            html += `
-                <div class="req-banner">
-                    <span class="rb-item">采购品类：<strong>${requirement.category}</strong></span>
-                    <span class="rb-item">预算金额：<strong>${requirement.budget}</strong></span>
-                    <span class="rb-item">匹配供应商：<strong>${all.length}家</strong></span>
-                    <span class="rb-item">推荐首选：<strong>${all[0].name}</strong></span>
-                </div>
-            `;
-
-            html += `
-                <div class="rec-block">
-                    <div class="rec-title">
-                        <span class="dot"></span>推荐供应商
-                        <span class="count-tip">勾选2家及以上可进行对比</span>
-                    </div>
-                    <div class="rec-list" id="recList">
-                        ${all.map((s, i) => `
-                            <div class="rec-item" data-id="${s.id}" onclick="toggleSelect('${s.id}')">
-                                <div class="rec-checkbox" id="cb-${s.id}"></div>
-                                <div class="rec-rank r${i+1}">${i+1}</div>
-                                <div class="rec-info">
-                                    <div class="rec-name">${s.name}</div>
-                                    <div class="rec-meta">
-                                        <span class="m-item">等级 <strong>${s.grade}</strong></span>
-                                        <span class="m-item">评分 <strong>${s.score}</strong></span>
-                                        <span class="m-item">报价 <strong>${s.quote}</strong></span>
-                                        <span class="m-item">风险 <strong style="color:${s.risk==='low'?'#059669':'#ea7c12'}">${s.risk==='low'?'低':'中'}</strong></span>
-                                    </div>
-                                </div>
-                                <div class="rec-match">
-                                    <div class="bar-bg"><div class="bar-fill" style="width:${s.match}%"></div></div>
-                                    <span class="bar-value">${s.match}%</span>
-                                </div>
-                            </div>
-                        `).join('')}
-                    </div>
-                    <div class="compare-btn-wrapper">
-                        <button class="compare-btn" id="compareBtn" onclick="doCompare()" disabled>
-                            <span>📊</span> 对比选中供应商（<span id="selectedCount">0</span>）
-                        </button>
-                    </div>
-                </div>
-            `;
-
-            html += `
-                <div class="ai-conclusion-box">
-                    AI <strong>AI采购建议：</strong>
-                    综合匹配度与风险分析，<strong>${all[0].name}</strong> 在<span class="hl">履约能力</span>、<span class="hl">行业经验</span>方面表现最优，匹配度达 <span class="hl">${all[0].match}%</span>，建议优先洽谈。
-                    若预算敏感可考虑 <strong>${all[2].name}</strong>，报价约 <strong>${all[2].quote}</strong>。
-                    <span style="color:#ea7c12;font-weight:600;">⚠️ 注意：</span>${all[3].name} 存在流程合规异常记录，建议加强履约条款约束。
-                </div>
-            `;
-
-            addAIMessage(html);
-        }
-
-        // 切换选择
-        window.toggleSelect = function(id) {
-            if (selectedIds.has(id)) {
-                selectedIds.delete(id);
-            } else {
-                selectedIds.add(id);
-            }
-            document.querySelectorAll('.rec-item').forEach(el => {
-                const itemId = el.dataset.id;
-                const cb = document.getElementById('cb-' + itemId);
-                if (selectedIds.has(itemId)) {
-                    el.classList.add('selected');
-                    cb.classList.add('checked');
-                } else {
-                    el.classList.remove('selected');
-                    cb.classList.remove('checked');
-                }
-            });
-            const btn = document.getElementById('compareBtn');
-            const count = document.getElementById('selectedCount');
-            if (count) count.textContent = selectedIds.size;
-            if (btn) btn.disabled = selectedIds.size < 2;
-            saveState();
-        };
-
-        // 执行对比
-        window.doCompare = function() {
-            const selected = supplierDB.filter(s => selectedIds.has(s.id));
-            if (selected.length < 2) return;
-
-            compared = selected.map(s => s.id);
-            saveState();
-            document.querySelector('#comparison')?.remove();
-            const best = {
-                match: Math.max(...selected.map(s => s.match)),
-                score: Math.max(...selected.map(s => s.score)),
-                price: Math.max(...selected.map(s => s.price)),
-                quality: Math.max(...selected.map(s => s.quality)),
-                delivery: Math.max(...selected.map(s => s.delivery)),
-                service: Math.max(...selected.map(s => s.service)),
-                experience: Math.max(...selected.map(s => s.experience))
-            };
-
-            let html = `
-                <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:4px;">
-                    ✅ 已为您生成 ${selected.length} 家供应商的对比分析
-                </div>
-                <div class="compare-result">
-                    <div class="cr-header">
-                        <span class="dot"></span>多维度综合对比
-                        <span class="cr-count">共 ${selected.length} 家</span>
-                    </div>
-                    <div style="overflow-x:auto;">
-                        <table class="compare-table">
-                            <thead>
-                                <tr>
-                                    <th>对比维度</th>
-                                    ${selected.map(s => `<th>${s.name}</th>`).join('')}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td>匹配度</td>
-                                    ${selected.map(s => `
-                                        <td>
-                                            <div class="match-bar-sm">
-                                                <div class="bar-bg"><div class="bar-fill" style="width:${s.match}%"></div></div>
-                                                <span class="bar-value ${s.match===best.match?'best-value':''}">${s.match}%</span>
-                                            </div>
-                                        </td>
-                                    `).join('')}
-                                </tr>
-                                <tr>
-                                    <td>综合评分</td>
-                                    ${selected.map(s => `<td class="${s.score===best.score?'best-value':''}">${s.score}</td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>评定等级</td>
-                                    ${selected.map(s => `<td><span class="grade-badge ${s.grade}">${s.grade}</span></td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>预估报价</td>
-                                    ${selected.map(s => `<td><strong style="color:#0d9488;">${s.quote}</strong></td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>价格竞争力</td>
-                                    ${selected.map(s => `<td class="${s.price===best.price?'best-value':''}">${s.price}</td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>质量水平</td>
-                                    ${selected.map(s => `<td class="${s.quality===best.quality?'best-value':''}">${s.quality}</td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>交付能力</td>
-                                    ${selected.map(s => `<td class="${s.delivery===best.delivery?'best-value':''}">${s.delivery}</td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>服务能力</td>
-                                    ${selected.map(s => `<td class="${s.service===best.service?'best-value':''}">${s.service}</td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>行业经验</td>
-                                    ${selected.map(s => `<td class="${s.experience===best.experience?'best-value':''}">${s.experience}</td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>风险等级</td>
-                                    ${selected.map(s => `<td><span class="risk-badge ${s.risk}">${s.risk==='low'?'● 低':s.risk==='medium'?'● 中':'● 高'}</span></td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>累计中标</td>
-                                    ${selected.map(s => `<td>${s.amount}<br><span style="font-size:10px;color:#64748b;">${s.projectCount}个项目</span></td>`).join('')}
-                                </tr>
-                                <tr>
-                                    <td>推荐理由</td>
-                                    ${selected.map(s => `<td style="font-size:10px;color:#64748b;line-height:1.5;">${s.reason}</td>`).join('')}
-                                </tr>
-                                <!-- 新增：查看详细画像操作行 -->
-                                <tr class="action-row">
-                                    <td>操作</td>
-                                    ${selected.map(s => `
-                                        <td>
-                                            <button class="view-detail-btn" onclick="viewSupplierProfile('${s.id}', '${s.name}')">
-                                                <span class="vdb-icon">🔍</span>查看详细画像
-                                            </button>
-                                        </td>
-                                    `).join('')}
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            `;
-
-            const topPick = selected.reduce((a, b) => a.match > b.match ? a : b);
-            html += `
-                <div class="ai-conclusion-box" style="margin-top:12px;">
-                    AI <strong>对比结论：</strong>从 ${selected.length} 家供应商来看，
-                    <strong>${topPick.name}</strong> 综合表现最优（匹配度${topPick.match}%），
-                    在<span class="hl">匹配度</span>、<span class="hl">综合评分</span>维度领先，建议优先推荐。
-                    <br><br>
-                    <span style="color:#0d9488;font-weight:600;">💡 提示：</span>点击上方"查看详细画像"按钮，可查看每个供应商的完整画像信息。
-                </div>
-                
-            `;
-
-            addAIMessage(html).id = 'comparison';
-        };
-
-        // 查看供应商详细画像
-        window.viewSupplierProfile = function(id) {
-            location.href = 'profile.html?candidate=' + encodeURIComponent(id);
-        };
-
-        // 解析需求
-        function parseRequirement(text) {
-            let category = '未指定';
-            let budget = '未指定';
-
-            if (text.includes('机电') || text.includes('安装')) category = '机电安装工程';
-            else if (text.includes('钢结构')) category = '钢结构材料';
-            else if (text.includes('盾构')) category = '盾构设备租赁';
-            else if (text.includes('装备')) category = '重型装备';
-            else if (text.includes('管道')) category = '管道工程';
-
-            const budgetMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:万|万元|w)/i);
-            if (budgetMatch) {
-                budget = '约' + budgetMatch[1] + '万';
-            }
-
-            return { category, budget };
-        }
-
-        // 重置
-        function resetChat() {
-            if (isProcessing) return;
-            document.getElementById('chatMessages').innerHTML = initialMessages;
-            lastRequest = '';
-            compared = [];
-            sessionStorage.removeItem(stateKey);
-            document.getElementById('userInput').value = '';
-            isProcessing = false;
-            selectedIds.clear();
-            document.getElementById('sendBtn').disabled = false;
-        }
-    const saved = JSON.parse(sessionStorage.getItem(stateKey) || 'null');
-        if (saved?.lastRequest) {
-            lastRequest = saved.lastRequest;
-            addUserMessage(lastRequest);
-            showRecommendation(lastRequest);
-            if (saved.compared.length >= 2) {
-                selectedIds = new Set(saved.compared);
-                doCompare();
-            }
-            selectedIds.clear();
-            saved.selected.forEach(toggleSelect);
-        }
-    </script>
+    
 </div>
     </main>
   </div>

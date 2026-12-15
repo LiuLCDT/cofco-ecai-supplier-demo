@@ -1,0 +1,136 @@
+'use strict';
+const sheets = ['供应商总览','基本信息','资质证照','入库记录','中标记录','履约评价','风险信息','供应能力'];
+const required = [
+  ['综合评分','综合评级','入库等级','入库状态'], ['所属行业'], ['证书名称','状态'], ['集团企业'],
+  ['中标编号','项目名称','采购单位','中标金额(万元)'], ['中标编号','评价意见'],
+  ['风险等级','处理状态'], ['二级类目','可提供产品或服务','服务区域或线路','已完成项目','交付条件与能力边界']
+];
+const $ = id => document.getElementById(id);
+const messages = $('chatMessages');
+const welcome = messages.innerHTML;
+let supplierIndex, activeSource, loading = false, loadSequence = 0;
+const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function resetChat() { messages.innerHTML=welcome; $('userInput').value=''; }
+async function parseBook(buffer) {
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(buffer);
+  const index = new Map();
+  for (const [i,name] of sheets.entries()) {
+    const sheet=book.getWorksheet(name);
+    if (!sheet) throw Error('缺少工作表「'+name+'」');
+    let headers;
+    sheet.eachRow(row=>{
+      const cells=Array.from({length:row.cellCount},(_,j)=>row.getCell(j+1).text.trim());
+      if (!headers) {
+        if (!cells.includes('供应商编码')) return;
+        headers=cells;
+        for (const col of ['供应商名称',...required[i]]) if(!headers.includes(col)) throw Error(name+'缺少「'+col+'」');
+        return;
+      }
+      const record=Object.fromEntries(headers.map((key,j)=>[key,cells[j]||'']));
+      const id=record['供应商编码'];
+      if (!id || !record['供应商名称']) throw Error(name+'第'+row.number+'行缺少供应商编码或名称');
+      if (!i) {
+        if(index.has(id)) throw Error('总览中编码重复：'+id);
+        index.set(id,Object.fromEntries(sheets.map(s=>[s,[]])));
+      }
+      const entry=index.get(id);
+      if (!entry) throw Error(name+'含总览中不存在的编码：'+id);
+      if(i && entry['供应商总览'][0]['供应商名称']!==record['供应商名称']) throw Error(name+'的名称与总览不一致：'+id);
+      entry[name].push(record);
+    });
+    if(!headers) throw Error(name+'缺少供应商编码表头');
+  }
+  if(!index.size) throw Error('供应商总览为空');
+  for(const [id,entry] of index) if(!entry['供应能力'].length) throw Error(id+'缺少供应能力');
+  return index;
+}
+async function loadSource(file) {
+  const sequence=++loadSequence;
+  loading=true; $('sendBtn').disabled=true;
+  try {
+    let buffer;
+    if(file) buffer=await file.arrayBuffer();
+    else {
+      const res=await fetch('data/供应商推荐库.xlsx');
+      if(!res.ok) throw Error('默认文件读取失败');
+      buffer=await res.arrayBuffer();
+    }
+    const next=await parseBook(buffer);
+    if(sequence!==loadSequence) return;
+    supplierIndex=next;
+    activeSource=(file?'当前文件 · '+file.name:'默认演示库')+' · '+next.size+' 家';
+    $('sourceStatus').textContent=activeSource; resetChat();
+  } catch(e) {
+    if(sequence===loadSequence) $('sourceStatus').textContent=(activeSource?activeSource+' ｜ ':'')+'加载失败：'+e.message;
+  } finally {
+    if(sequence===loadSequence){ loading=false; $('sendBtn').disabled=!supplierIndex; }
+  }
+}
+function matches(text,cap) {
+  const item=cap['可提供产品或服务'], cat=cap['三级类目']||cap['二级类目'], area=cap['服务区域或线路'], proof=cap['已完成项目'];
+  if(/包装|面粉袋/.test(text)) {
+    if(cap['二级类目']!=='包装材料') return 0;
+    if(/面粉/.test(text)) return /面粉厂/.test(proof)?3:/食品/.test(item)?1:0;
+  } else if(/运输|运到|运往|承运/.test(text)) {
+    if(cat!=='公路运输服务') return 0;
+    const route=text.match(/(河南|山东|安徽|河北)(?:省)?(?:运到|运往|发往|到|至|→)(河南|山东|安徽|河北)/);
+    if(route && area!==route[1]+'→'+route[2]) return 0;
+    if(/散装/.test(text)&&!item.includes('散装')) return 0;
+    if(text.includes('小麦')&&!item.includes('小麦')) return 0;
+  } else if(/安装|输送线/.test(text)) {
+    if(cat!=='机械设备安装工程') return 0;
+    if(/粮食|输送线/.test(text)) return /粮食输送线整线安装/.test(item)?3:/输送机单机安装/.test(item)?1:0;
+  } else if(![cat,item].some(v=>v && text.includes(v))) return 0;
+  return 2;
+}
+function recommend(text) {
+  const hits=[];
+  for(const entry of supplierIndex.values()){
+    const ranked=entry['供应能力'].map(cap=>({cap,rank:matches(text,cap)})).filter(r=>r.rank).sort((a,b)=>b.rank-a.rank);
+    if(!ranked.length) continue;
+    const overview=entry['供应商总览'][0], {cap,rank}=ranked[0];
+    const bids=entry['中标记录'], risk=entry['风险信息'].filter(r=>!['已关闭','已整改'].includes(r['处理状态']));
+    const name=overview['供应商名称'], score=Number(overview['综合评分'])||0;
+    const budget=text.match(/(\d+(?:\.\d+)?)\s*万/);
+    const comparable=bids.filter(b=>b['品类']===(cap['三级类目']||cap['二级类目']));
+    const gap=budget&&comparable.length?Math.min(...comparable.map(b=>Math.abs(Number(b['中标金额(万元)'])-Number(budget[1])))):Infinity;
+    hits.push({entry,cap,name,score,rank,gap,overview,risk,bids});
+  }
+  return hits.sort((a,b)=>b.rank-a.rank || a.gap-b.gap || b.score-a.score).slice(0,5);
+}
+function evidenceTable(records){
+  if(!records.length)return '<p>暂无记录</p>';
+  const keys=Object.keys(records[0]).filter(k=>!['供应商编码','供应商名称'].includes(k));
+  return '<div class="record-scroll"><table class="compare-table"><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+records.map(r=>'<tr>'+keys.map(k=>'<td>'+esc(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function compare(hits,container){
+  const fields=[
+    ['供应商',h=>h.name],['综合评级',h=>h.overview['综合评级']],['综合评分',h=>h.score],
+    ['产品或服务',h=>h.cap['可提供产品或服务']],['服务区域或线路',h=>h.cap['服务区域或线路']],
+    ['同类项目示例',h=>h.cap['已完成项目']],['交付条件',h=>h.cap['交付条件与能力边界']],
+    ['累计中标',h=>h.bids.length+'项 · '+Number(h.bids.reduce((t,b)=>t+Number(b['中标金额(万元)']),0).toFixed(1))+'万元'],
+    ['跟踪中的风险',h=>h.risk.map(r=>r['风险描述']).join('；')||'无未结记录']
+  ];
+  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'</table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看详细画像</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s])+'</details>').join('')+'</details>').join('');
+  container.scrollIntoView({block:'nearest'});
+}
+function submit(text) {
+  if(loading||!supplierIndex||!text.trim())return;
+  resetChat();
+  const hits=recommend(text);
+  messages.insertAdjacentHTML('beforeend','<div class="message user"><div class="bubble">'+esc(text)+'</div></div>');
+  const result=document.createElement('div'); result.className='rec-block'; messages.append(result);
+  if(!hits.length){result.textContent='当前数据源未找到符合条件的供应商。';return;}
+  result.innerHTML='<div class="rec-title">推荐供应商 · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.cap['已完成项目'])+'</div><small>'+esc(h.cap['交付条件与能力边界'])+' · 综合评级 '+esc(h.overview['综合评级'])+'</small></div></label>').join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
+  const selected=()=>Array.from(result.querySelectorAll('input:checked'),el=>hits[Number(el.value)]);
+  const btn=result.querySelector('button'), body=result.querySelector('section');
+  result.addEventListener('change',()=>{btn.disabled=selected().length<2;body.replaceChildren()});
+  btn.onclick=()=>compare(selected(),body);
+  result.scrollIntoView({block:'start'});
+}
+$('upload').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)loadSource(file)};
+$('sendBtn').onclick=()=>submit($('userInput').value);
+$('userInput').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit(e.target.value)}};
+document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>submit(b.dataset.prompt));
+loadSource();
