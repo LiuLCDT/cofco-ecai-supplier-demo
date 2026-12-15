@@ -176,7 +176,9 @@ function candidateCard(hit,index){
     <input type="checkbox" value="${index}" aria-label="选择${esc(hit.name)}">
     <span class="rec-rank r${rank}">${rank}</span>
     <span class="rec-info">
-      <strong class="rec-name">${esc(hit.name)}</strong>
+      <span class="candidate-title"><strong class="rec-name">${esc(hit.name)}</strong>
+        ${Number.isInteger(hit.matchScore) ? `<strong class="match-total">需求匹配 ${hit.matchScore}/100</strong>` : ''}
+      </span>
       <span class="rec-meta">${metrics.map(([key,value])=>`<span class="m-item">${key} <strong>${esc(value||'—')}</strong></span>`).join('')}</span>
       <span class="candidate-reason"><b>${hit.reason?'推荐理由':'项目经验'}</b>${esc(hit.reason||hit.cap['已完成项目'])}</span>
       ${evidence}
@@ -207,14 +209,14 @@ async function submit(text) {
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
       let data;
       if(onPages){
-        const {evaluateCandidates}=await import('./deepseek.mjs');
+        const {evaluateCandidates}=await import('./deepseek.mjs?v=match1');
         data=await evaluateCandidates(payload,currentKey(),signal);
       }else{
         const response=await fetch('/api/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});
         if(!response.headers.get('content-type')?.includes('application/json'))throw Error('此站点尚未部署 AI 接口');
         data=await response.json();if(!response.ok)throw Error(data.error||'AI 服务暂不可用');
       }
-      hits=data.results.map(r=>{const o=options.find(o=>o.packet.id===r.id);return {...o.hit,reason:r.reason,evidence:o.packet.facts[r.evidence]};});
+      hits=data.results.map(r=>{const o=options.find(o=>o.packet.id===r.id);return {...o.hit,matchScore:r.matchScore,reason:r.reason,evidence:o.packet.facts[r.evidence]};});
       source='DeepSeek 推荐';
     }catch(error){
       if(controller.signal.aborted)return;
