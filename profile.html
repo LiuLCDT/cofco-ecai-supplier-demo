@@ -1164,7 +1164,7 @@ SUPPLIER_DB['江苏金穗粮油有限公司'] = {
     { project: '饲料用玉米副产品采购', company: '中粮糖业', date: '2023-12-08', amount: '¥1,760万', category: '玉米', region: '华东', type: '内部' }
   ],
   evalInfo: [
-    { company: '中粮粮油', year: '2025', level: 'A', price: 95, delivery: 96, quality: 97, service: 95, comment: '粮油加工能力强，交付稳定' },
+    { company: '中粮粮谷', year: '2025', level: 'A', price: 95, delivery: 96, quality: 97, service: 95, comment: '粮食加工能力强，交付稳定' },
     { company: '中粮油脂', year: '2025', level: 'A', price: 94, delivery: 96, quality: 97, service: 94, comment: '油脂品质稳定，合作顺畅' },
     { company: '中粮贸易', year: '2025', level: 'A', price: 93, delivery: 94, quality: 95, service: 93, comment: '储备粮油交接规范' },
     { company: '中粮糖业', year: '2025', level: 'B', price: 90, delivery: 91, quality: 92, service: 90, comment: '副产品水分指标偶有波动' },
@@ -1447,7 +1447,7 @@ function renderWarehouseInfo() {
   const inLib = list.filter(w => w.status === '在库');
   const avgSpan = inLib.length ? (inLib.reduce((s, w) => s + (2025 - w.entryYear), 0) / inLib.length).toFixed(1) : '—';
   const summary = `<div class="wh-tl-sum">
-      <span>共 <b>${list.length}</b> 家采购单位</span>
+      <span>涉及 <b>${new Set(list.map(w => w.company)).size}</b> 家集团企业</span>
       <span>首次入库 <b>${Math.min.apply(null, list.map(w => w.entryYear))}</b> 年</span>
       <span>最近入库 <b>${list[0].entryDate}</b></span>
       <span>平均在库 <b>${avgSpan}</b> 年</span>
@@ -1485,7 +1485,7 @@ function renderWarehouseInfo() {
     </div>
     <div class="data-table">
       <div class="table-header">
-        <span class="tc c-140">采购单位</span>
+        <span class="tc c-140">集团企业</span>
         <span class="tc c-160">库类型</span>
         <span class="tc c-130">入库日期</span>
         <span class="tc c-110">状态</span>
@@ -1511,7 +1511,7 @@ function renderBidInfo() {
     `<button class="mini-btn ${bidRange === r ? 'on' : ''}" onclick="setBidRange('${r}')">${r}</button>`
   ).join('');
   const filtered = getFilteredBidInfo();
-  const ext = supplierData.bidInfo.filter(b => b.type === '外部');
+  const ext = filtered.filter(b => b.type === '外部');
   const extSum = ext.reduce((s, b) => s + amtNum(b.amount), 0).toFixed(0);
   const rows = filtered.map(b => `
     <div class="table-row">
@@ -1535,7 +1535,7 @@ function renderBidInfo() {
       <div class="chart-box"><div class="chart-title">按区域分布</div><div class="chart-container" id="bidRegionChart"></div></div>
     </div>
     <div class="ext-summary">
-      外部中标信息汇总：外部中标项目 <b>${ext.length}</b> 个，金额合计 <b>${extSum}万</b>。主要集中在机电设备、装备制造、钢结构等品类。
+      外部中标信息汇总：外部中标项目 <b>${ext.length}</b> 个，金额合计 <b>${extSum}万</b>${ext.length ? '，涉及' + [...new Set(ext.map(b => b.category))].join('、') + '。' : '。'}
     </div>
     <div class="data-table">
       <div class="table-header">
@@ -1592,7 +1592,7 @@ function renderEvalInfo() {
     </div>
     <div class="data-table">
       <div class="table-header">
-        <span class="tc c-140">采购单位</span>
+        <span class="tc c-140">评价单位（集团企业）</span>
         <span class="tc c-90">年度</span>
         <span class="tc c-90">等级</span>
         <span class="tc c-90">综合得分</span>

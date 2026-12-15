@@ -99,10 +99,10 @@ function recommend(text) {
   }
   return hits.sort((a,b)=>b.rank-a.rank || a.gap-b.gap || b.score-a.score).slice(0,5);
 }
-function evidenceTable(records){
+function evidenceTable(records, sheet){
   if(!records.length)return '<p>暂无记录</p>';
   const keys=Object.keys(records[0]).filter(k=>!['供应商编码','供应商名称'].includes(k));
-  return '<div class="record-scroll"><table class="compare-table"><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+records.map(r=>'<tr>'+keys.map(k=>'<td>'+esc(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  return '<div class="record-scroll"><table class="compare-table"><thead><tr>'+keys.map(k=>'<th>'+esc(sheet==='履约评价' && k==='采购单位'?'评价单位（集团企业）':k)+'</th>').join('')+'</tr></thead><tbody>'+records.map(r=>'<tr>'+keys.map(k=>'<td>'+esc(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
 function compare(hits,container){
   const fields=[
@@ -112,7 +112,7 @@ function compare(hits,container){
     ['累计中标',h=>h.bids.length+'项 · '+Number(h.bids.reduce((t,b)=>t+Number(b['中标金额(万元)']),0).toFixed(1))+'万元'],
     ['跟踪中的风险',h=>h.risk.map(r=>r['风险描述']).join('；')||'无未结记录']
   ];
-  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'</table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看详细画像</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s])+'</details>').join('')+'</details>').join('');
+  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'</table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看详细画像</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
   container.scrollIntoView({block:'nearest'});
 }
 function submit(text) {
