@@ -145,7 +145,7 @@ function compare(hits,container){
   const names='<tr><th>供应商</th>'+hits.map(h=>'<th scope="col">'+esc(h.name)+'</th>').join('')+'</tr>';
   const matchRow=hits.every(h=>Number.isInteger(h.matchScore)) ?
     '<tr><th scope="row">匹配度</th>'+hits.map(({matchScore})=>
-      `<td><div class="match-bar-sm"><div class="bar-bg" aria-hidden="true"><div class="bar-fill" style="width:${matchScore}%"></div></div><span class="bar-value">${matchScore}%</span></div></td>`
+      `<td><strong class="match-total">${matchScore}%</strong></td>`
     ).join('')+'</tr>' : '';
   container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+names+matchRow+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(h=>'<td><button type="button" class="view-detail-btn" data-name="'+esc(h.name)+'">查看详细画像</button></td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
   container.scrollIntoView({block:'nearest'});
@@ -175,18 +175,15 @@ function candidateCard(hit,index){
     ['入库等级',hit.overview['入库等级']],['综合评级',hit.overview['综合评级']],
     ['累计中标',hit.bids.length+' 项'],['跟踪中风险',hit.risk.length+' 项']
   ];
-  const evidence=hit.evidence && hit.evidence!==hit.reason
-    ? `<span class="candidate-evidence"><b>依据</b>${esc(hit.evidence)}</span>` : '';
   return `<label class="rec-item">
     <input type="checkbox" value="${index}" aria-label="选择${esc(hit.name)}">
     <span class="rec-rank r${rank}">${rank}</span>
     <span class="rec-info">
       <span class="candidate-title"><strong class="rec-name">${esc(hit.name)}</strong>
-        ${Number.isInteger(hit.matchScore) ? `<strong class="match-total">需求匹配 ${hit.matchScore}/100</strong>` : ''}
+        ${Number.isInteger(hit.matchScore) ? `<strong class="match-total">匹配度 ${hit.matchScore}%</strong>` : ''}
       </span>
       <span class="rec-meta">${metrics.map(([key,value])=>`<span class="m-item">${key} <strong>${esc(value||'—')}</strong></span>`).join('')}</span>
       <span class="candidate-reason"><b>${hit.reason?'推荐理由':'项目经验'}</b>${esc(hit.reason||hit.cap['已完成项目'])}</span>
-      ${evidence}
     </span>
   </label>`;
 }
@@ -221,7 +218,7 @@ async function submit(text) {
         if(!response.headers.get('content-type')?.includes('application/json'))throw Error('此站点尚未部署 AI 接口');
         data=await response.json();if(!response.ok)throw Error(data.error||'AI 服务暂不可用');
       }
-      hits=data.results.map(r=>{const o=options.find(o=>o.packet.id===r.id);return {...o.hit,matchScore:r.matchScore,reason:r.reason,evidence:o.packet.facts[r.evidence]};});
+      hits=data.results.map(r=>{const o=options.find(o=>o.packet.id===r.id);return {...o.hit,matchScore:r.matchScore,reason:r.reason};});
       source='DeepSeek 推荐';
     }catch(error){
       if(controller.signal.aborted)return;
