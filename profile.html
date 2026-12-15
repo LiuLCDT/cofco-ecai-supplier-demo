@@ -2084,7 +2084,7 @@ function renderHead() {
         <div class="profile-avatar">${pf.avatar || b.name.charAt(0)}</div>
         <div class="profile-info">
           <div class="profile-name-row">
-            <span class="profile-name">${b.name}</span>
+            <span class="profile-name">${new URLSearchParams(location.search).has('sample') && b.name==='江苏金穗粮油有限公司'?'示例公司（江苏金穗粮油有限公司）':b.name}</span>
             <span class="st-tag ${statusCls(pf.status)}">${pf.status}</span>
           </div>
           <div class="profile-tags">

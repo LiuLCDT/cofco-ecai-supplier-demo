@@ -106,15 +106,16 @@ function evidenceTable(records, sheet){
   const keys=Object.keys(records[0]).filter(k=>!['供应商编码','供应商名称'].includes(k));
   return '<div class="record-scroll"><table class="compare-table"><thead><tr>'+keys.map(k=>'<th>'+esc(sheet==='履约评价' && k==='采购单位'?'评价单位（集团企业）':k)+'</th>').join('')+'</tr></thead><tbody>'+records.map(r=>'<tr>'+keys.map(k=>'<td>'+esc(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
+const sampleProfileLink='<a class="sample-profile" href="profile.html?sample=1#s=江苏金穗粮油有限公司" target="_blank" rel="noopener">查看示例画像 ↗</a>';
 function compare(hits,container){
   const fields=[
-    ['供应商',h=>h.name],['综合评级',h=>h.overview['综合评级']],['综合评分',h=>h.score],
+    ['供应商',h=>h.name],['入库状态 / 等级',h=>h.overview['入库状态']+' / '+h.overview['入库等级']],['入库集团企业',h=>[...new Set(h.entry['入库记录'].map(r=>r['集团企业']))].join('、')||'暂无记录'],['综合评级',h=>h.overview['综合评级']],['综合评分',h=>h.score],
     ['产品或服务',h=>h.cap['可提供产品或服务']],['服务区域或线路',h=>h.cap['服务区域或线路']],
     ['同类项目示例',h=>h.cap['已完成项目']],['交付条件',h=>h.cap['交付条件与能力边界']],
     ['累计中标',h=>h.bids.length+'项 · '+Number(h.bids.reduce((t,b)=>t+Number(b['中标金额(万元)']),0).toFixed(1))+'万元'],
     ['跟踪中的风险',h=>h.risk.map(r=>r['风险描述']).join('；')||'无未结记录']
   ];
-  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'</table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看详细画像</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
+  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>供应商画像</th>'+hits.map(()=>'<td>'+sampleProfileLink+'</td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
   container.scrollIntoView({block:'nearest'});
 }
 function modelCandidates(){
@@ -125,6 +126,8 @@ function modelCandidates(){
     for(const cap of entry['供应能力']){
       const facts=[cap['二级类目']+' '+cap['三级类目']+' · '+cap['可提供产品或服务'],
         cap['服务区域或线路'],cap['已完成项目'],cap['交付条件与能力边界'],
+        '入库状态：'+overview['入库状态']+'；入库等级：'+overview['入库等级']+'；综合评级：'+overview['综合评级']+'；综合评分：'+overview['综合评分'],
+        '入库集团企业：'+([...new Set(entry['入库记录'].map(r=>r['集团企业']))].join('、')||'暂无记录'),
         ...bids.slice(0,2).map(b=>b['项目名称']+' · 历史合同 '+b['中标金额(万元)']+' 万元'),
         ...entry['履约评价'].slice(-1).map(e=>'履约评价：'+e['评价意见']),
         ...risk.map(r=>'风险：'+r['风险描述'])].filter(Boolean);
@@ -135,7 +138,9 @@ function modelCandidates(){
 }
 async function submit(text) {
   if(loading||!supplierIndex||!text.trim())return;
-  if(onPages && mode.value==='ai' && !tabKey){
+  if(onPages && mode.value==='ai' && !currentKey() && encryptedKey) await restoreUnlock();
+  if(onPages && mode.value==='ai' && !currentKey()){
+    if(dialog.open)return;
     pendingPrompt=text;
     $('userInput').value=text;
     enterKey();
@@ -156,7 +161,7 @@ async function submit(text) {
       let data;
       if(onPages){
         const {evaluateCandidates}=await import('./deepseek.mjs');
-        data=await evaluateCandidates(payload,tabKey,signal);
+        data=await evaluateCandidates(payload,currentKey(),signal);
       }else{
         const response=await fetch('/api/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});
         if(!response.headers.get('content-type')?.includes('application/json'))throw Error('此站点尚未部署 AI 接口');
@@ -171,7 +176,7 @@ async function submit(text) {
     }finally{if(pendingRequest===controller)pendingRequest=null;}
   }else hits=recommend(text);
   if(!hits.length){result.textContent=source+' · 当前数据源未找到符合条件的供应商。';return;}
-  result.innerHTML='<div class="rec-title">'+esc(source)+' · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.reason||h.cap['已完成项目'])+'</div>'+(h.evidence?'<div>依据：'+esc(h.evidence)+'</div>':'')+'<small>'+esc(h.cap['交付条件与能力边界'])+' · 综合评级 '+esc(h.overview['综合评级'])+'</small></div></label>').join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
+  result.innerHTML='<div class="rec-title">'+esc(source)+' · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.reason||h.cap['已完成项目'])+'</div>'+(h.evidence?'<div>依据：'+esc(h.evidence)+'</div>':'')+'<small>'+esc(h.cap['交付条件与能力边界'])+' · 综合评级 '+esc(h.overview['综合评级'])+'</small></div></label>'+sampleProfileLink).join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
   const selected=()=>Array.from(result.querySelectorAll('input:checked'),el=>hits[Number(el.value)]);
   const btn=result.querySelector('button'), body=result.querySelector('section');
   result.addEventListener('change',()=>{btn.disabled=selected().length<2;body.replaceChildren()});
@@ -185,7 +190,8 @@ document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>submit(b.dat
 loadSource();
 
 const onPages=location.hostname.endsWith('.github.io');
-let tabKey='';
+let activeKey='', unlockUntil=0;
+function currentKey(){return Date.now()<unlockUntil && (!encryptedKey || localStorage.getItem(storageName)===encryptedKey) ? activeKey : '';}
 const mode=$('matchMode'), dialog=$('keyDialog');
 mode.value='ai';
 let pendingPrompt='';
@@ -194,6 +200,39 @@ let encryptedKey=null;
 try { encryptedKey=localStorage.getItem(storageName); } catch {}
 const encodeBytes=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const decodeBytes=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+// Store a non-exportable browser key and an encrypted, time-limited unlock record.
+async function unlockRecord(action, value){
+  const db=await new Promise((resolve,reject)=>{
+    const request=indexedDB.open('cofco-ecai-demo-unlock',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('sessions');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+  try {
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction('sessions',action==='read'?'readonly':'readwrite');
+      const store=tx.objectStore('sessions');
+      const request=action==='read'?store.get('current'):action==='save'?store.put(value,'current'):store.delete('current');
+      tx.oncomplete=()=>resolve(request.result);
+      tx.onabort=()=>reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+async function rememberUnlock(key,expires){
+  const cipher=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},cipher,new TextEncoder().encode(key));
+  await unlockRecord('save',{cipher,iv,data,expires,owner:encryptedKey});
+}
+async function restoreUnlock(){
+  try {
+    const saved=await unlockRecord('read');
+    if(!saved || saved.owner!==localStorage.getItem(storageName) || saved.expires<=Date.now())return;
+    const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:saved.iv},saved.cipher,saved.data);
+    activeKey=new TextDecoder().decode(bytes);
+    unlockUntil=saved.expires;
+  } catch { /* Password unlock is still available if browser storage is unavailable. */ }
+}
 async function deriveKey(password,salt){
   const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
@@ -208,7 +247,7 @@ function setupKeyForm(){
   $('demoPass').minLength=locked?1:6;
   $('forgetKey').hidden=!locked;
   $('keyLabel').textContent=locked?'解锁 DeepSeek 推荐':'DeepSeek 演示专用 Key';
-  $('keyHelp').textContent=locked?'输入演示密码，解锁这台设备上保存的 Key。':remember?'设置至少 6 位的演示密码。下次使用同一浏览器时输入密码即可。':'Key 仅在当前标签页使用。推荐时将需求和候选摘要发送给 DeepSeek。';
+  $('keyHelp').textContent=locked?'输入演示密码后，此浏览器可连续使用 24 小时。':remember?'设置至少 6 位的演示密码。此浏览器每 24 小时解锁一次。':'Key 仅在当前标签页使用。推荐时将需求和候选摘要发送给 DeepSeek。';
   $('applyKey').textContent=locked?'解锁':'启用推荐';
 }
 function enterKey(){
@@ -219,24 +258,26 @@ function enterKey(){
   $(encryptedKey?'demoPass':'demoKey').focus();
 }
 $('editKey').onclick=enterKey;
-mode.onchange=()=>{
+mode.onchange=async()=>{
   resetChat();
-  if(onPages && mode.value==='ai' && !tabKey)enterKey();
-  $('editKey').hidden=!onPages || mode.value!=='ai' || !tabKey;
+  if(onPages && mode.value==='ai' && !currentKey() && encryptedKey)await restoreUnlock();
+  if(onPages && mode.value==='ai' && !currentKey())enterKey();
+  $('editKey').hidden=!onPages || mode.value!=='ai' || !currentKey();
 };
 $('rememberKey').onchange=setupKeyForm;
 $('cancelKey').onclick=()=>dialog.close();
 $('forgetKey').onclick=()=>{
   if(!confirm('删除此浏览器保存的 Key？下次启用时需要重新输入。'))return;
   localStorage.removeItem(storageName);
-  encryptedKey=null;tabKey='';resetChat();setupKeyForm();dialog.close();
+  unlockRecord('delete').catch(()=>{});
+  encryptedKey=null;activeKey='';resetChat();setupKeyForm();dialog.close();
 };
 dialog.onclose=()=>{
   dialog.querySelector('form').reset();
   const prompt=pendingPrompt;
   pendingPrompt='';
-  if(tabKey && prompt)submit(prompt);
-  $('editKey').hidden=!tabKey;
+  if(currentKey() && prompt)submit(prompt);
+  $('editKey').hidden=!currentKey();
 };
 dialog.querySelector('form').onsubmit=async event=>{
   event.preventDefault();
@@ -260,9 +301,13 @@ dialog.querySelector('form').onsubmit=async event=>{
       localStorage.setItem(storageName,record); encryptedKey=record;
     }
     if(!dialog.open)return;
-    tabKey=key;dialog.close();
+    const expires=Date.now()+24*60*60*1000;
+    if(encryptedKey) await rememberUnlock(key,expires);
+    activeKey=key;unlockUntil=expires;dialog.close();
   }catch{
     $('keyError').textContent=locked?'解锁失败，请检查密码。':'启用失败，请检查 Key 或关闭加密保存后重试。';
     $('keyError').hidden=false;
   }finally{button.disabled=false;}
 };
+
+if(onPages && encryptedKey) restoreUnlock().then(()=>{$('editKey').hidden=!currentKey() || mode.value!=='ai';});
