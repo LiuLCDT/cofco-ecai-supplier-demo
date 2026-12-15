@@ -118,7 +118,11 @@ function evidenceTable(records, sheet){
 const profileDialog=$('profileDialog');
 $('closeProfile').onclick=()=>profileDialog.close();
 messages.addEventListener('click',event=>{
-  if(event.target.closest('.comparison .view-detail-btn')) profileDialog.showModal();
+  const button=event.target.closest('.comparison .view-detail-btn');
+  if(!button)return;
+  $('profileDialogTitle').textContent=button.dataset.name+' · 详细画像';
+  profileDialog.showModal();
+  $('profileFrame').contentDocument?.querySelector('.content-area')?.scrollTo(0,0);
 });
 function compare(hits,container){
   const fields=[
@@ -128,9 +132,9 @@ function compare(hits,container){
     ['累计中标',h=>h.bids.length+'项 · '+Number(h.bids.reduce((t,b)=>t+Number(b['中标金额(万元)']),0).toFixed(1))+'万元'],
     ['跟踪中的风险',h=>h.risk.map(r=>r['风险描述']).join('；')||'无未结记录']
   ];
-  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(()=>'<td><button type="button" class="view-detail-btn">查看详细画像</button></td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
+  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(h=>'<td><button type="button" class="view-detail-btn" data-name="'+esc(h.name)+'">查看详细画像</button></td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
   const frame=$('profileFrame');
-  if(!frame.hasAttribute('src')) frame.src='profile.html?sample=1&embed=detail#s=江苏金穗粮油有限公司';
+  if(!frame.hasAttribute('src')) frame.src='profile.html?sample=1&embed=detail&v=2#s=江苏金穗粮油有限公司';
   container.scrollIntoView({block:'nearest'});
 }
 function modelCandidates(){

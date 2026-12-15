@@ -1,6 +1,11 @@
 async function startProfile() {
   if(document.body.classList.contains('detail-only')){
-    selectSupplier('江苏金穗粮油有限公司');
+    supplierData=SUPPLIER_DB['江苏金穗粮油有限公司'];
+    const stage=document.getElementById('stage');
+    document.querySelector('.page-wrap').replaceChildren(stage);
+    stage.style.display='flex';
+    stage.innerHTML=renderHead()+renderAiSection()+renderStats(false);
+    renderAiMiniRadar();
     return;
   }
   const name = '华东重工装备制造有限公司';

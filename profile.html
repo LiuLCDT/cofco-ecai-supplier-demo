@@ -480,6 +480,8 @@
   }
 
   /* ===== 框架内嵌模式：隐藏本页顶栏，只用框架导航栏 ===== */
+  body.detail-only .stat-card {cursor:default;}
+  body.detail-only .content-area {padding:16px;}
   body.detail-only .search-card, body.detail-only .breadcrumbs { display:none; }
   body.embed-only > header.header { display: none; }
   body.embed-only > .main-container { display: contents; }
@@ -2136,10 +2138,10 @@ function renderAiSection() {
 }
 
 /* ---- 综合概览统计卡 ---- */
-function renderStats() {
+function renderStats(interactive = true) {
   const items = supplierData.stats || [];
   return `<div class="stat-grid">${items.map(s => `
-    <div class="stat-card" onclick="switchTab(${s.tab})">
+    <div class="stat-card" ${interactive ? `onclick="switchTab(${s.tab})"` : ''}>
       <div class="stat-label">${icon(s.icon, '#909399', 14)}${s.label}</div>
       <div class="stat-value">${s.value}</div>
       <span class="stat-trend trend-${s.cls}">${s.trend}</span>
@@ -2331,4 +2333,4 @@ document.addEventListener('DOMContentLoaded', () => startProfile());
 
 </script>
 
-<script src="profile-demo.js?v=detail"></script></body></html>
+<script src="profile-demo.js?v=detail2"></script></body></html>
