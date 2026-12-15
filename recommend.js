@@ -12,25 +12,41 @@ let supplierIndex, activeSource, loading = false, loadSequence = 0;
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let pendingRequest;
 function resetChat() { pendingRequest?.abort(); messages.innerHTML=welcome; $('userInput').value=''; }
+let excelReady;
+function loadExcelParser(){
+  if(!excelReady) excelReady=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='vendor/exceljs.min.js';
+    script.onload=resolve;
+    script.onerror=()=>{excelReady=null;script.remove();reject(Error('Excel 读取组件加载失败，请重试'));};
+    document.head.append(script);
+  });
+  return excelReady;
+}
 async function parseBook(buffer) {
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(buffer);
-  const index = new Map();
-  for (const [i,name] of sheets.entries()) {
+  const tables={};
+  for(const name of sheets){
     const sheet=book.getWorksheet(name);
-    if (!sheet) throw Error('缺少工作表「'+name+'」');
-    let headers;
-    sheet.eachRow(row=>{
-      const cells=Array.from({length:row.cellCount},(_,j)=>row.getCell(j+1).text.trim());
-      if (!headers) {
-        if (!cells.includes('供应商编码')) return;
-        headers=cells;
-        for (const col of ['供应商名称',...required[i]]) if(!headers.includes(col)) throw Error(name+'缺少「'+col+'」');
-        return;
-      }
+    sheet?.eachRow(row=>{
+      const cells=Array.from({length:row.cellCount},(_,i)=>row.getCell(i+1).text.trim());
+      if(!tables[name] && cells.includes('供应商编码')) tables[name]=[];
+      if(tables[name]) tables[name].push(cells);
+    });
+  }
+  return indexTables(tables);
+}
+function indexTables(tables){
+  const index=new Map();
+  for(const [i,name] of sheets.entries()){
+    const [headers,...rows]=tables[name] || [];
+    if(!headers) throw Error('缺少工作表或表头「'+name+'」');
+    for(const col of ['供应商名称',...required[i]]) if(!headers.includes(col)) throw Error(name+'缺少「'+col+'」');
+    for(const cells of rows){
       const record=Object.fromEntries(headers.map((key,j)=>[key,cells[j]||'']));
       const id=record['供应商编码'];
-      if (!id || !record['供应商名称']) throw Error(name+'第'+row.number+'行缺少供应商编码或名称');
+      if (!id || !record['供应商名称']) throw Error(name+'存在缺少供应商编码或名称的记录');
       if (!i) {
         if(index.has(id)) throw Error('总览中编码重复：'+id);
         index.set(id,Object.fromEntries(sheets.map(s=>[s,[]])));
@@ -39,8 +55,7 @@ async function parseBook(buffer) {
       if (!entry) throw Error(name+'含总览中不存在的编码：'+id);
       if(i && entry['供应商总览'][0]['供应商名称']!==record['供应商名称']) throw Error(name+'的名称与总览不一致：'+id);
       entry[name].push(record);
-    });
-    if(!headers) throw Error(name+'缺少供应商编码表头');
+    }
   }
   if(!index.size) throw Error('供应商总览为空');
   for(const [id,entry] of index) if(!entry['供应能力'].length) throw Error(id+'缺少供应能力');
@@ -51,14 +66,8 @@ async function loadSource(file) {
   const sequence=++loadSequence;
   loading=true; $('sendBtn').disabled=true;
   try {
-    let buffer;
-    if(file) buffer=await file.arrayBuffer();
-    else {
-      const res=await fetch('data/供应商推荐库.xlsx');
-      if(!res.ok) throw Error('默认文件读取失败');
-      buffer=await res.arrayBuffer();
-    }
-    const next=await parseBook(buffer);
+    await loadExcelParser();
+    const next=await parseBook(await file.arrayBuffer());
     if(sequence!==loadSequence) return;
     supplierIndex=next;
     activeSource=(file?'当前文件 · '+file.name:'默认演示库')+' · '+next.size+' 家';
@@ -187,7 +196,10 @@ $('upload').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)
 $('sendBtn').onclick=()=>submit($('userInput').value);
 $('userInput').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit(e.target.value)}};
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>submit(b.dataset.prompt));
-loadSource();
+supplierIndex=indexTables(JSON.parse($('default-library').textContent));
+activeSource='默认演示库 · '+supplierIndex.size+' 家';
+$('sourceStatus').textContent=activeSource;
+$('sendBtn').disabled=false;
 
 const onPages=location.hostname.endsWith('.github.io');
 let activeKey='', unlockUntil=0;

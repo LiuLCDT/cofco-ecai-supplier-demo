@@ -1,0 +1,28 @@
+// Regenerate the embedded default dataset after updating the downloadable workbook.
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const ExcelJS = require('../vendor/exceljs.min.js');
+const root = path.resolve(__dirname, '..');
+
+async function prepare() {
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await fs.readFile(path.join(root, 'data/供应商推荐库.xlsx')));
+  const tables = {};
+  for (const sheet of book.worksheets) {
+    let rows;
+    sheet.eachRow(row => {
+      const values = Array.from({length: row.cellCount}, (_, i) => row.getCell(i + 1).text.trim());
+      if (!rows && values.includes('供应商编码')) rows = [];
+      if (rows) rows.push(values);
+    });
+    if (rows) tables[sheet.name] = rows;
+  }
+  const htmlPath = path.join(root, 'recommend.html');
+  const html = await fs.readFile(htmlPath, 'utf8');
+  const pattern = /(<script id="default-library" type="application\/json">)[\s\S]*?(<\/script>)/;
+  if (!pattern.test(html)) throw Error('缺少默认库位置');
+  const json = JSON.stringify(tables).replace(/</g, '\\u003c');
+  await fs.writeFile(htmlPath, html.replace(pattern, (_, open, close) => open + json + close));
+}
+
+prepare().catch(error => { console.error(error); process.exitCode = 1; });
