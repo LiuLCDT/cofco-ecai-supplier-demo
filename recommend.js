@@ -182,11 +182,34 @@ const onPages=location.hostname.endsWith('.github.io');
 let tabKey='';
 const mode=$('matchMode'), dialog=$('keyDialog');
 if(onPages)mode.value='rules';
+const storageName='cofco-ecai-supplier-demo.key.v1';
+let encryptedKey=null;
+try { encryptedKey=localStorage.getItem(storageName); } catch {}
+const encodeBytes=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const decodeBytes=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+async function deriveKey(password,salt){
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+function setupKeyForm(){
+  const locked=Boolean(encryptedKey), remember=$('rememberKey').checked;
+  $('keyRow').hidden=locked;
+  $('rememberRow').hidden=locked;
+  $('demoKey').required=!locked;
+  $('passRow').hidden=!locked&&!remember;
+  $('demoPass').required=locked||remember;
+  $('demoPass').minLength=locked?1:10;
+  $('forgetKey').hidden=!locked;
+  $('keyLabel').textContent=locked?'解锁 DeepSeek 推荐':'DeepSeek 演示专用 Key';
+  $('keyHelp').textContent=locked?'输入演示密码，解锁这台设备上保存的 Key。':remember?'设置至少 10 位的演示密码。下次使用同一浏览器时输入密码即可。':'Key 仅在当前标签页使用。推荐时将需求和候选摘要发送给 DeepSeek。';
+  $('applyKey').textContent=locked?'解锁':'启用推荐';
+}
 function enterKey(){
-  dialog.returnValue='cancel';
-  $('demoKey').value='';
+  dialog.querySelector('form').reset();
+  $('keyError').hidden=true;
+  setupKeyForm();
   dialog.showModal();
-  $('demoKey').focus();
+  $(encryptedKey?'demoPass':'demoKey').focus();
 }
 $('editKey').onclick=enterKey;
 mode.onchange=()=>{
@@ -194,9 +217,43 @@ mode.onchange=()=>{
   if(onPages && mode.value==='ai' && !tabKey)enterKey();
   $('editKey').hidden=!onPages || mode.value!=='ai' || !tabKey;
 };
+$('rememberKey').onchange=setupKeyForm;
+$('cancelKey').onclick=()=>dialog.close();
+$('forgetKey').onclick=()=>{
+  if(!confirm('删除此浏览器保存的 Key？下次启用时需要重新输入。'))return;
+  localStorage.removeItem(storageName);
+  encryptedKey=null;tabKey='';resetChat();setupKeyForm();dialog.close();
+};
 dialog.onclose=()=>{
-  if(dialog.returnValue==='apply')tabKey=$('demoKey').value.trim();
-  $('demoKey').value='';
+  dialog.querySelector('form').reset();
   mode.value=tabKey?'ai':'rules';
   $('editKey').hidden=!tabKey;
+};
+dialog.querySelector('form').onsubmit=async event=>{
+  event.preventDefault();
+  const button=$('applyKey');
+  if(button.disabled)return;
+  button.disabled=true;
+  const locked=Boolean(encryptedKey);
+  try{
+    let key=$('demoKey').value.trim();
+    if(locked){
+      const saved=JSON.parse(encryptedKey);
+      const cipher=await deriveKey($('demoPass').value,decodeBytes(saved.salt));
+      key=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBytes(saved.iv)},cipher,decodeBytes(saved.data)));
+    }else if(!key){throw Error('请输入 API Key');}
+    else if($('rememberKey').checked){
+      const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+      const cipher=await deriveKey($('demoPass').value,salt);
+      const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},cipher,new TextEncoder().encode(key));
+      if(!dialog.open)return;
+      const record=JSON.stringify({salt:encodeBytes(salt),iv:encodeBytes(iv),data:encodeBytes(data)});
+      localStorage.setItem(storageName,record); encryptedKey=record;
+    }
+    if(!dialog.open)return;
+    tabKey=key;dialog.close();
+  }catch{
+    $('keyError').textContent=locked?'解锁失败，请检查密码。':'启用失败，请检查 Key 或关闭加密保存后重试。';
+    $('keyError').hidden=false;
+  }finally{button.disabled=false;}
 };

@@ -24,3 +24,5 @@
 #demoKey,#keyDialog button{padding:8px;border:1px solid #cbd6dc;border-radius:4px}
 #keyDialog p{font-size:13px;line-height:1.6}
 #keyDialog form>div{text-align:right}
+
+#keyDialog [hidden]{display:none} #keyRow input,#passRow input{display:block;width:100%;padding:8px;margin-top:4px;border:1px solid #cbd6dc;border-radius:4px} #keyError{color:#a53529}
