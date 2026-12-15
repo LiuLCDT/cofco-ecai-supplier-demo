@@ -166,8 +166,6 @@ function modelCandidates(){
 }
 function candidateCard(hit,index){
   const rank=index+1;
-  const score=Number(hit.score);
-  const hasScore=hit.overview['综合评分']?.trim() && Number.isFinite(score);
   const metrics=[
     ['入库等级',hit.overview['入库等级']],['综合评级',hit.overview['综合评级']],
     ['累计中标',hit.bids.length+' 项'],['跟踪中风险',hit.risk.length+' 项']
@@ -178,9 +176,7 @@ function candidateCard(hit,index){
     <input type="checkbox" value="${index}" aria-label="选择${esc(hit.name)}">
     <span class="rec-rank r${rank}">${rank}</span>
     <span class="rec-info">
-      <span class="candidate-heading"><strong class="rec-name">${esc(hit.name)}</strong>
-        <span class="candidate-score">综合评分 ${hasScore?`<meter min="0" max="100" value="${score}"></meter><strong>${esc(hit.score)}</strong>`:'—'}</span>
-      </span>
+      <strong class="rec-name">${esc(hit.name)}</strong>
       <span class="rec-meta">${metrics.map(([key,value])=>`<span class="m-item">${key} <strong>${esc(value||'—')}</strong></span>`).join('')}</span>
       <span class="candidate-reason"><b>${hit.reason?'推荐理由':'项目经验'}</b>${esc(hit.reason||hit.cap['已完成项目'])}</span>
       ${evidence}
