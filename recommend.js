@@ -164,6 +164,29 @@ function modelCandidates(){
   }
   return options;
 }
+function candidateCard(hit,index){
+  const rank=index+1;
+  const score=Number(hit.score);
+  const hasScore=hit.overview['综合评分']?.trim() && Number.isFinite(score);
+  const metrics=[
+    ['入库等级',hit.overview['入库等级']],['综合评级',hit.overview['综合评级']],
+    ['累计中标',hit.bids.length+' 项'],['跟踪中风险',hit.risk.length+' 项']
+  ];
+  const evidence=hit.evidence && hit.evidence!==hit.reason
+    ? `<span class="candidate-evidence"><b>依据</b>${esc(hit.evidence)}</span>` : '';
+  return `<label class="rec-item">
+    <input type="checkbox" value="${index}" aria-label="选择${esc(hit.name)}">
+    <span class="rec-rank r${rank}">${rank}</span>
+    <span class="rec-info">
+      <span class="candidate-heading"><strong class="rec-name">${esc(hit.name)}</strong>
+        <span class="candidate-score">综合评分 ${hasScore?`<meter min="0" max="100" value="${score}"></meter><strong>${esc(hit.score)}</strong>`:'—'}</span>
+      </span>
+      <span class="rec-meta">${metrics.map(([key,value])=>`<span class="m-item">${key} <strong>${esc(value||'—')}</strong></span>`).join('')}</span>
+      <span class="candidate-reason"><b>${hit.reason?'推荐理由':'项目经验'}</b>${esc(hit.reason||hit.cap['已完成项目'])}</span>
+      ${evidence}
+    </span>
+  </label>`;
+}
 async function submit(text) {
   if(loading||!supplierIndex||!text.trim())return;
   if(onPages && mode.value==='ai' && !currentKey() && encryptedKey) await restoreUnlock();
@@ -204,10 +227,12 @@ async function submit(text) {
     }finally{if(pendingRequest===controller)pendingRequest=null;}
   }else hits=recommend(text);
   if(!hits.length){result.textContent=source+' · 当前数据源未找到符合条件的供应商。';return;}
-  result.innerHTML='<div class="rec-title">'+esc(source)+' · '+hits.length+' 家</div>'+hits.map((h,i)=>'<label class="rec-item"><input type="checkbox" value="'+i+'"><strong>'+(i+1)+'</strong><div><strong>'+esc(h.name)+'</strong><div>'+esc(h.reason||h.cap['已完成项目'])+'</div>'+(h.evidence?'<div>依据：'+esc(h.evidence)+'</div>':'')+'<small>'+'入库等级 '+esc(h.overview['入库等级'])+' · 综合评级 '+esc(h.overview['综合评级'])+' · 综合评分 '+esc(h.score)+' · 中标 '+h.bids.length+' 项 · 跟踪中风险 '+h.risk.length+' 项'+'</small></div></label>').join('')+'<button disabled class="compare-btn">对比选中供应商</button><section class="comparison"></section>';
+  result.innerHTML=`<div class="rec-title"><span class="dot"></span>${esc(source)} · ${hits.length} 家<span class="count-tip">勾选至少两家进行对比</span></div>
+    <div class="rec-list">${hits.map(candidateCard).join('')}</div>
+    <button disabled class="compare-btn">对比选中供应商（0）</button><section class="comparison"></section>`;
   const selected=()=>Array.from(result.querySelectorAll('input:checked'),el=>hits[Number(el.value)]);
   const btn=result.querySelector('button'), body=result.querySelector('section');
-  result.addEventListener('change',()=>{btn.disabled=selected().length<2;body.replaceChildren()});
+  result.addEventListener('change',()=>{const count=selected().length;btn.disabled=count<2;btn.textContent=`对比选中供应商（${count}）`;body.replaceChildren()});
   btn.onclick=()=>compare(selected(),body);
   result.scrollIntoView({block:'start'});
 }
