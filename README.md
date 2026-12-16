@@ -16,3 +16,7 @@ DEEPSEEK_API_KEY="$DEEPSEEK_API_KEY" node server.mjs
 ```
 
 公网可在 Vercel 导入本仓库（Other、根目录、无需构建），在 Environment Variables 添加 DEEPSEEK_API_KEY，部署后从该项目地址进入 Demo。默认使用 deepseek-flash，可通过 DEEPSEEK_MODEL 指定其他兼容模型。
+
+## 界面文案
+
+行标题或按钮已说明操作时，单元格只保留控件。复选框通过无障碍名称标明操作对象。
