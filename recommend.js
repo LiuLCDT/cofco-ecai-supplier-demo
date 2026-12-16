@@ -200,6 +200,12 @@ function compare(hits,container){
       `<td><strong class="match-total">${matchScore}%</strong></td>`
     ).join('')+'</tr>' : '';
   container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+names+matchRow+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(h=>'<td><button type="button" class="view-detail-btn" data-name="'+esc(h.name)+'">查看详细画像</button></td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
+  const invite=document.createElement('button');
+  invite.type='button';
+  invite.className='view-detail-btn';
+  invite.textContent='邀请报价';
+  invite.onclick=()=>window.alert('已邀请报价');
+  container.append(invite);
   container.scrollIntoView({block:'nearest'});
 }
 function modelCandidates(categories){
