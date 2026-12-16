@@ -31,7 +31,7 @@ async function prepare() {
   if (!examplePattern.test(html)) throw Error('缺少采购场景位置');
   const updated = html.replace(pattern, (_, open, close) => open + json + close);
   const samples = JSON.stringify(examples).replace(/</g, '\\u003c');
-  await fs.writeFile(htmlPath, updated.replace(examplePattern, (_, open, close) => open + samples + close));
+  await fs.writeFile(htmlPath, examples.length ? updated.replace(examplePattern, (_, open, close) => open + samples + close) : updated);
 
 }
 
