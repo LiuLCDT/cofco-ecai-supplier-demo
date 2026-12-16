@@ -191,7 +191,7 @@ function shortlist(text,categories) {
     const overview=entry['供应商总览'][0], {cap,rank}=ranked[0];
     const bids=entry['中标记录'], risk=entry['风险信息'].filter(r=>!['已关闭','已整改'].includes(r['处理状态']));
     const name=overview['供应商名称'], score=Number(overview['综合评分'])||0;
-    const budget=text.match(/(\d+(?:\.\d+)?)\s*万/);
+    const budget=text.replace(/(\d)[,，](?=\d{3})/g,'$1').match(/(\d+(?:\.\d+)?)\s*万/);
     const comparable=bids.filter(b=>(b['筑龙品类编码'] && b['筑龙品类编码']===cap['筑龙来源品类编码']) || b['品类']===categoryOf(cap));
     const gap=budget&&comparable.length?Math.min(...comparable.map(b=>Math.abs(Number(b['中标金额(万元)'])-Number(budget[1])))):Infinity;
     hits.push({comparable,entry,cap,name,score,rank,gap,overview,risk,bids});
