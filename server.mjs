@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {extname} from 'node:path';
 import handler from './api/recommend.mjs';
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
-const files=new Set(['index.html','recommend.html','legacy.html','profile.html','platform.css','profile-demo.js','recommend.js','candidates.js','huadong.json','vendor/exceljs.min.js','data/供应商推荐库.xlsx']);
+const files=new Set(['index.html','recommend.html','legacy.html','profile.html','platform.css','profile-demo.js','recommend.js','candidates.js','huadong.json','vendor/exceljs.min.js','vendor/jszip.min.js','library.js','recall.js','data/供应商推荐库.xlsx']);
 http.createServer(async(req,res)=>{
   try{
     const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname.slice(1));
