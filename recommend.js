@@ -15,8 +15,13 @@ const messages = $('chatMessages');
 const welcome = messages.innerHTML;
 let supplierIndex, activeSource, loading = false, loadSequence = 0;
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let pendingRequest;
-function resetChat() { pendingRequest?.abort(); messages.innerHTML=welcome; $('userInput').value=''; }
+const pendingRequests=new Set();
+function resetChat() {
+  for(const request of pendingRequests)request.abort();
+  pendingRequests.clear();
+  messages.innerHTML=welcome;
+  $('userInput').value='';
+}
 let excelReady;
 function loadExcelParser(){
   if(!excelReady)excelReady=Promise.all([['ExcelJS','exceljs'],['JSZip','jszip']].map(([global,name])=>{
@@ -55,7 +60,6 @@ function indexTables(tables){
   return index;
 }
 async function loadSource(file) {
-  pendingRequest?.abort();
   const sequence=++loadSequence;
   loading=true; $('sendBtn').disabled=true;
   try {
@@ -163,12 +167,16 @@ async function submit(text) {
     enterKey();
     return;
   }
-  resetChat();
+  $('userInput').value='';
   let hits;
   messages.insertAdjacentHTML('beforeend','<div class="message user"><div class="bubble">'+esc(text)+'</div></div>');
   const result=document.createElement('div'); result.className='rec-block'; messages.append(result);
   const ai=mode.value==='ai', controller=new AbortController();
-  pendingRequest=controller;
+  pendingRequests.add(controller);
+  const question=result.previousElementSibling;
+  requestAnimationFrame(()=>{
+    if(messages.lastElementChild===result)question.scrollIntoView({block:'start'});
+  });
   let source='规则匹配', plan, shortlist;
   const stage=async(action,payload)=>{
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
@@ -212,7 +220,7 @@ async function submit(text) {
     if(controller.signal.aborted)return;
     source=(error.name==='TimeoutError'?'模型响应超时':error.message)+' · 已使用规则匹配';
     hits=shortlist?.slice(0,5)||[];
-  }finally{if(pendingRequest===controller)pendingRequest=null;}
+  }finally{pendingRequests.delete(controller);}
   if(!hits.length){result.textContent=source+' · 当前数据源未找到符合条件的供应商。';return;}
   result.innerHTML=`<div class="rec-title"><span class="dot"></span>${esc(source)} · ${hits.length} 家<span class="count-tip">勾选至少两家进行对比</span></div>
     <div class="rec-list">${hits.map(candidateCard).join('')}</div>
@@ -221,7 +229,7 @@ async function submit(text) {
   const btn=result.querySelector('button'), body=result.querySelector('section');
   result.querySelector('.rec-list').addEventListener('change',()=>{const count=selected().length;btn.disabled=count<2;btn.textContent=`对比选中供应商（${count}）`;body.replaceChildren()});
   btn.onclick=()=>compare(selected(),body);
-  result.scrollIntoView({block:'start'});
+
 }
 $('upload').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)loadSource(file)};
 $('sendBtn').onclick=()=>submit($('userInput').value);
@@ -312,7 +320,6 @@ function enterKey(){
 }
 $('editKey').onclick=enterKey;
 mode.onchange=async()=>{
-  resetChat();
   if(onPages && mode.value==='ai' && !currentKey() && encryptedKey)await restoreUnlock();
   if(onPages && mode.value==='ai' && !currentKey())enterKey();
   $('editKey').hidden=!onPages || mode.value!=='ai' || !currentKey();
