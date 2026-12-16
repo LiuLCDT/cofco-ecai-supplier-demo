@@ -140,9 +140,14 @@ function modelCandidates(shortlisted){
 }
 function candidateCard(hit,index){
   const rank=index+1;
+  const reason=hit.reason||hit.comparable[0]?.['项目名称']||'暂无相关中标记录';
+  const sentence=reason.split(/[；;。！？\n]/).find(part=>part.trim())?.trim()||reason;
+  const chars=Array.from(sentence);
+  const brief=chars.length>42?chars.slice(0,41).join('')+'…':sentence;
+
   const metrics=[
     ['登记品类',hit.path.split('/').at(-1)],['累计中标',hit.bids.length+' 项'],
-    ['年度履约',hit.evaluation ? hit.evaluation['评级']+'（'+hit.evaluation['评价年度']+' · '+hit.evaluation['集团企业']+'）' : '暂无记录']
+    ['年度履约',hit.evaluation ? hit.evaluation['评级'] : '暂无记录']
 
   ];
   return `<label class="rec-item">
@@ -153,7 +158,7 @@ function candidateCard(hit,index){
         ${Number.isInteger(hit.matchScore) ? `<strong class="match-total">匹配度 ${hit.matchScore}%</strong>` : ''}
       </span>
       <span class="rec-meta">${metrics.map(([key,value])=>`<span class="m-item">${key} <strong>${esc(value||'—')}</strong></span>`).join('')}</span>
-      <span class="candidate-reason"><b>${hit.reason?'推荐理由':'项目经验'}</b>${esc(hit.reason||hit.comparable[0]?.['项目名称']||'暂无相关中标记录')}</span>
+      <span class="candidate-reason" title="${esc(reason)}"><span class="reason-label">${hit.reason?'推荐理由':'项目经验'}</span>${esc(brief)}</span>
     </span>
   </label>`;
 }
@@ -181,7 +186,7 @@ async function submit(text) {
   const stage=async(action,payload)=>{
     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
     if(onPages){
-      const model=await import('./deepseek.mjs?v=v4');
+      const model=await import('./deepseek.mjs?v=v4-brief');
       return action==='parse'?model.parseDemand(payload,currentKey(),signal):model.evaluateCandidates(payload,currentKey(),signal);
     }
     const response=await fetch('/api/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stage:action,...payload}),signal});
