@@ -194,13 +194,17 @@ function compare(hits,container){
     '<tr><th scope="row">匹配度</th>'+hits.map(({matchScore})=>
       `<td><strong class="match-total">${matchScore}%</strong></td>`
     ).join('')+'</tr>' : '';
-  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+names+matchRow+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(h=>'<td><button type="button" class="view-detail-btn" data-name="'+esc(h.name)+'">查看详细画像</button></td>').join('')+'</tr></table></div>';
-  const invite=document.createElement('button');
-  invite.type='button';
-  invite.className='view-detail-btn';
-  invite.textContent='邀请报价';
-  invite.onclick=()=>window.alert('已邀请报价');
-  container.append(invite);
+  const inviteRow='<tr><th scope="row"><button type="button" class="view-detail-btn invite-selected" disabled>邀请报价</button></th>'+
+    hits.map((h,index)=>`<td><label><input type="checkbox" class="quote-choice" value="${index}" aria-label="邀请${esc(h.name)}报价"> 选择邀请</label></td>`).join('')+'</tr>';
+  container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+names+matchRow+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(h=>'<td><button type="button" class="view-detail-btn" data-name="'+esc(h.name)+'">查看详细画像</button></td>').join('')+'</tr>'+inviteRow+'</table></div>';
+  const invite=container.querySelector('.invite-selected');
+  const choices=()=>Array.from(container.querySelectorAll('.quote-choice:checked'),el=>hits[Number(el.value)].name);
+  container.onchange=()=>{
+    const count=choices().length;
+    invite.disabled=count===0;
+    invite.textContent=count?`邀请报价（${count}）`:'邀请报价';
+  };
+  invite.onclick=()=>window.alert('已邀请报价：'+choices().join('、'));
   container.scrollIntoView({block:'nearest'});
 }
 function modelCandidates(categories){
@@ -289,9 +293,9 @@ async function submit(text) {
   result.innerHTML=`<div class="rec-title"><span class="dot"></span>${esc(source)} · ${hits.length} 家<span class="count-tip">勾选至少两家进行对比</span></div>
     <div class="rec-list">${hits.map(candidateCard).join('')}</div>
     <button disabled class="compare-btn">对比选中供应商（0）</button><section class="comparison"></section>`;
-  const selected=()=>Array.from(result.querySelectorAll('input:checked'),el=>hits[Number(el.value)]);
+  const selected=()=>Array.from(result.querySelectorAll('.rec-list input:checked'),el=>hits[Number(el.value)]);
   const btn=result.querySelector('button'), body=result.querySelector('section');
-  result.addEventListener('change',()=>{const count=selected().length;btn.disabled=count<2;btn.textContent=`对比选中供应商（${count}）`;body.replaceChildren()});
+  result.querySelector('.rec-list').addEventListener('change',()=>{const count=selected().length;btn.disabled=count<2;btn.textContent=`对比选中供应商（${count}）`;body.replaceChildren()});
   btn.onclick=()=>compare(selected(),body);
   result.scrollIntoView({block:'start'});
 }
