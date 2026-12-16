@@ -22,7 +22,17 @@ async function prepare() {
   const pattern = /(<script id="default-library" type="application\/json">)[\s\S]*?(<\/script>)/;
   if (!pattern.test(html)) throw Error('缺少默认库位置');
   const json = JSON.stringify(tables).replace(/</g, '\\u003c');
-  await fs.writeFile(htmlPath, html.replace(pattern, (_, open, close) => open + json + close));
+  const review = book.getWorksheet('品类审阅');
+  const examples = [];
+  review?.eachRow((row,i) => {
+    if (i > 4) examples.push([row.getCell(1).text, row.getCell(5).text]);
+  });
+  const examplePattern = /(<script id="purchase-examples" type="application\/json">)[\s\S]*?(<\/script>)/;
+  if (!examplePattern.test(html)) throw Error('缺少采购场景位置');
+  const updated = html.replace(pattern, (_, open, close) => open + json + close);
+  const samples = JSON.stringify(examples).replace(/</g, '\\u003c');
+  await fs.writeFile(htmlPath, updated.replace(examplePattern, (_, open, close) => open + samples + close));
+
 }
 
 prepare().catch(error => { console.error(error); process.exitCode = 1; });

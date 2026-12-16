@@ -78,27 +78,79 @@ async function loadSource(file) {
     if(sequence===loadSequence){ loading=false; $('sendBtn').disabled=!supplierIndex; }
   }
 }
-function matches(text,cap) {
-  const item=cap['可提供产品或服务'], cat=cap['三级类目']||cap['二级类目'], area=cap['服务区域或线路'], proof=cap['已完成项目'];
-  if(/包装|面粉袋/.test(text)) {
-    if(cap['二级类目']!=='包装材料') return 0;
-    if(/面粉/.test(text)) return /面粉厂/.test(proof)?3:/食品/.test(item)?1:0;
-  } else if(/运输|运到|运往|承运/.test(text)) {
-    if(cat!=='公路运输服务') return 0;
-    const route=text.match(/(河南|山东|安徽|河北)(?:省)?(?:运到|运往|发往|到|至|→)(河南|山东|安徽|河北)/);
-    if(route && area!==route[1]+'→'+route[2]) return 0;
-    if(/散装/.test(text)&&!item.includes('散装')) return 0;
-    if(text.includes('小麦')&&!item.includes('小麦')) return 0;
-  } else if(/安装|输送线/.test(text)) {
-    if(cat!=='机械设备安装工程') return 0;
-    if(/粮食|输送线/.test(text)) return /粮食输送线整线安装/.test(item)?3:/输送机单机安装/.test(item)?1:0;
-  } else if(![cat,item].some(v=>v && text.includes(v))) return 0;
-  return 2;
+// Each group names a purchasing category and common ways buyers describe it.
+const categoryTerms={
+  '包装材料':'面粉包装 包装袋 面粉袋 面粉纸袋 编织袋 复合袋 瓦楞箱 卷膜 包装纸袋',
+  '公路运输服务':'公路运输 物流承运 运到 运往 运送 发运 承运 货运 运力 运输公司',
+  '机械设备安装工程':'机电安装 设备安装 输送线安装 安装工程 整线安装 安装一条 输送机安装',
+  '钢结构材料':'钢结构 钢材 型钢 钢柱 桁架 钢梁 钢构件',
+  '盾构设备租赁':'盾构机租赁 盾构设备租赁 盾构整机租赁 租盾构',
+  '原粮':'原粮 小麦 玉米 稻谷',
+  '食用油脂':'食用油 植物油 豆油 菜籽油 棕榈油',
+  '饲料原料':'饲料原料 豆粕 胚芽粕 麸皮',
+  '粮油加工设备':'粮油加工设备 清理筛 压榨机 碾米机',
+  '质量检测仪器':'检测仪器 分析仪 检测仪 测定仪 水分仪',
+  '生鲜乳':'鲜奶 生鲜奶 生鲜乳 牛乳 原奶 生牛奶 鲜牛奶 奶源',
+  '乳品无菌包材':'无菌包 无菌砖 无菌枕 钻石包 奶盒 乳品包材',
+  '饮料PET瓶坯':'瓶坯 瓶胚',
+  '食品级二氧化碳':'二氧化碳 co2 co₂ 干冰',
+  '肉制品肠衣':'肠衣'
+};
+const categoryOf=cap=>cap['三级类目']||cap['二级类目'];
+function requestCategories(text){
+  const available=new Map();
+  for(const entry of supplierIndex.values())for(const cap of entry['供应能力']){
+    const category=categoryOf(cap);
+    if(!available.has(category))available.set(category,[]);
+    available.get(category).push(cap);
+  }
+  const found=new Set();
+  const clauses=text.toLowerCase().split(/[；;。]|同时采购|另外采购/);
+  for(const clause of clauses){
+    // Grain names describe the cargo in a transport request.
+    if(/运输|物流|货运|承运|运到|运往|运送|发往|从.{1,12}运至/.test(clause) && !/运输设备|运输包装/.test(clause) && available.has('公路运输服务')){
+      found.add('公路运输服务');continue;
+    }
+    if(/盾构/.test(clause) && /租/.test(clause) && available.has('盾构设备租赁')){
+      found.add('盾构设备租赁');continue;
+    }
+    for(const [category,caps] of available){
+      const terms=(categoryTerms[category]||'').split(' ').filter(Boolean);
+      const alias=terms.some(term=>clause.includes(term.toLowerCase()));
+      // Equipment, feed and dairy packaging may mention their input material.
+      if(category==='原粮' && /胚芽粕|麸皮|碾米机|分析仪|测定仪/.test(clause))continue;
+      if(category==='食用油脂' && /压榨机/.test(clause))continue;
+      if(category==='公路运输服务' && !terms.some(term=>clause.includes(term)))continue;
+      if(category==='生鲜乳' && /无菌包|无菌砖|无菌枕|奶盒/.test(clause))continue;
+      if(alias || clause.includes(category.toLowerCase()) ||
+        caps.some(cap=>cap['可提供产品或服务'] && clause.includes(cap['可提供产品或服务'].toLowerCase())))found.add(category);
+    }
+  }
+  if(!found.size){
+    for(const [category,caps] of available){
+      if(caps.some(cap=>cap['二级类目'] && text.includes(cap['二级类目'])))found.add(category);
+    }
+  }
+  return found;
 }
-function recommend(text) {
+function matches(text,cap,categories) {
+  const cat=categoryOf(cap),item=cap['可提供产品或服务'],area=cap['服务区域或线路'],proof=cap['已完成项目'];
+  if(!categories.has(cat))return 0;
+  if(cat==='包装材料' && /面粉/.test(text))return /面粉厂/.test(proof)?3:/食品/.test(item)?1:0;
+  if(cat==='公路运输服务'){
+    const route=text.match(/(河南|山东|安徽|河北)(?:省)?(?:运到|运往|发往|到|至|→)(河南|山东|安徽|河北)/);
+    if(route && area!==route[1]+'→'+route[2])return 0;
+    if(/散装/.test(text)&&!item.includes('散装'))return 0;
+    if(text.includes('小麦')&&!item.includes('小麦'))return 0;
+  }
+  if(cat==='机械设备安装工程' && /粮食|输送线/.test(text))return /粮食输送线整线安装/.test(item)?3:/输送机单机安装/.test(item)?1:0;
+  const terms=(categoryTerms[cat]||'').split(' ').filter(term=>term && text.toLowerCase().includes(term.toLowerCase()));
+  return (item && text.includes(item)) || terms.some(term=>item.includes(term)) ? 3 : 2;
+}
+function recommend(text,categories) {
   const hits=[];
   for(const entry of supplierIndex.values()){
-    const ranked=entry['供应能力'].map(cap=>({cap,rank:matches(text,cap)})).filter(r=>r.rank).sort((a,b)=>b.rank-a.rank);
+    const ranked=entry['供应能力'].map(cap=>({cap,rank:matches(text,cap,categories)})).filter(r=>r.rank).sort((a,b)=>b.rank-a.rank);
     if(!ranked.length) continue;
     const overview=entry['供应商总览'][0], {cap,rank}=ranked[0];
     const bids=entry['中标记录'], risk=entry['风险信息'].filter(r=>!['已关闭','已整改'].includes(r['处理状态']));
@@ -150,12 +202,13 @@ function compare(hits,container){
   container.innerHTML='<h3>供应商横向对比</h3><div class="record-scroll"><table class="compare-table">'+names+matchRow+fields.map(([k,get])=>'<tr><th>'+k+'</th>'+hits.map(h=>'<td>'+esc(get(h))+'</td>').join('')+'</tr>').join('')+'<tr><th>操作</th>'+hits.map(h=>'<td><button type="button" class="view-detail-btn" data-name="'+esc(h.name)+'">查看详细画像</button></td>').join('')+'</tr></table></div>'+hits.map(h=>'<details><summary>'+esc(h.name)+' · 查看工作簿明细</summary>'+sheets.map(s=>'<details><summary>'+s+'（'+h.entry[s].length+'）</summary>'+evidenceTable(h.entry[s],s)+'</details>').join('')+'</details>').join('');
   container.scrollIntoView({block:'nearest'});
 }
-function modelCandidates(){
+function modelCandidates(categories){
   const options=[];
   for(const [supplier,entry] of supplierIndex){
     const overview=entry['供应商总览'][0], bids=entry['中标记录'];
     const risk=entry['风险信息'].filter(r=>!['已关闭','已整改'].includes(r['处理状态']));
     for(const cap of entry['供应能力']){
+      if(!categories.has(categoryOf(cap)))continue;
       const facts=[cap['二级类目']+' '+cap['三级类目']+' · '+cap['可提供产品或服务'],
         cap['服务区域或线路'],cap['已完成项目'],cap['交付条件与能力边界'],
         '入库状态：'+overview['入库状态']+'；入库等级：'+overview['入库等级']+'；综合评级：'+overview['综合评级']+'；综合评分：'+overview['综合评分'],
@@ -201,12 +254,17 @@ async function submit(text) {
   let hits;
   messages.insertAdjacentHTML('beforeend','<div class="message user"><div class="bubble">'+esc(text)+'</div></div>');
   const result=document.createElement('div'); result.className='rec-block'; messages.append(result);
+  const categories=requestCategories(text);
+  if(!categories.size || categories.size>3){
+    result.textContent=categories.size?'本次需求涉及多个品类，请先选择一项采购对象。':'未识别到库中对应的采购品类，请补充产品或服务名称，例如「生鲜乳」「钢结构材料」或「盾构设备租赁」。';
+    return;
+  }
   let source='规则匹配';
   if($('matchMode').value==='ai'){
     const controller=new AbortController(); pendingRequest=controller;
     result.textContent='DeepSeek 正在评估候选供应商…';
     try {
-      const options=modelCandidates();
+      const options=modelCandidates(categories);
       const payload={query:text,candidates:options.map(o=>o.packet)};
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]);
       let data;
@@ -223,9 +281,9 @@ async function submit(text) {
     }catch(error){
       if(controller.signal.aborted)return;
       source=(error.name==='TimeoutError'?'模型响应超时':error.message)+' · 已使用规则匹配';
-      hits=recommend(text);
+      hits=recommend(text,categories);
     }finally{if(pendingRequest===controller)pendingRequest=null;}
-  }else hits=recommend(text);
+  }else hits=recommend(text,categories);
   if(!hits.length){result.textContent=source+' · 当前数据源未找到符合条件的供应商。';return;}
   result.innerHTML=`<div class="rec-title"><span class="dot"></span>${esc(source)} · ${hits.length} 家<span class="count-tip">勾选至少两家进行对比</span></div>
     <div class="rec-list">${hits.map(candidateCard).join('')}</div>
@@ -240,8 +298,17 @@ $('upload').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)
 $('sendBtn').onclick=()=>submit($('userInput').value);
 $('userInput').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit(e.target.value)}};
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>submit(b.dataset.prompt));
+const moreExamples=$('moreExamples');
+for(const [category,prompt] of JSON.parse($('purchase-examples').textContent).slice(3)){
+  moreExamples.add(new Option(category,prompt));
+}
+moreExamples.onchange=()=>{
+  const prompt=moreExamples.value;
+  moreExamples.selectedIndex=0;
+  if(prompt)submit(prompt);
+};
 supplierIndex=indexTables(JSON.parse($('default-library').textContent));
-activeSource='默认演示库 · '+supplierIndex.size+' 家';
+activeSource='默认演示库 · '+supplierIndex.size+' 家 · '+new Set(Array.from(supplierIndex.values()).flatMap(entry=>entry['供应能力'].map(categoryOf))).size+' 个品类';
 $('sourceStatus').textContent=activeSource;
 $('sendBtn').disabled=false;
 
