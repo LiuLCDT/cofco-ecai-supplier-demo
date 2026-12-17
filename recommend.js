@@ -221,13 +221,14 @@ async function submit(text) {
       hits=data.results.map(r=>({...options.find(o=>o.packet.id===r.id).hit,matchScore:r.matchScore,reason:r.reason}));
       source=parseFallback?'本地识别品类 · DeepSeek 推荐':'DeepSeek 推荐';
     }
-  }catch(error){
+  }catch{
     if(controller.signal.aborted)return;
-    source=(error.name==='TimeoutError'?'模型响应超时':error.message)+' · 已使用规则匹配';
+    source='已使用规则匹配。';
     hits=shortlist?.slice(0,5)||[];
   }finally{pendingRequests.delete(controller);}
-  if(!hits.length){result.textContent=source+' · 当前数据源未找到符合条件的供应商。';return;}
-  result.innerHTML=`<div class="rec-title"><span class="dot"></span>${esc(source)} · ${hits.length} 家<span class="count-tip">勾选至少两家进行对比</span></div>
+  const separator=source.endsWith('。')?'':' · ';
+  if(!hits.length){result.textContent=source+separator+'当前数据源未找到符合条件的供应商。';return;}
+  result.innerHTML=`<div class="rec-title"><span class="dot"></span>${esc(source)}${separator}${hits.length} 家<span class="count-tip">勾选至少两家进行对比</span></div>
     <div class="rec-list">${hits.map(candidateCard).join('')}</div>
     <button disabled class="compare-btn">对比选中供应商（0）</button><section class="comparison"></section>`;
   const selected=()=>Array.from(result.querySelectorAll('.rec-list input:checked'),el=>hits[Number(el.value)]);
